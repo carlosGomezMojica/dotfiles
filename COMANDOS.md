@@ -123,6 +123,9 @@ La cápsula de abajo a la izquierda (símbolo de apagado) muestra al pasar el ra
 | `git flow feature start\|finish <nombre>` | Abrir una rama de funcionalidad desde `develop` / fusionarla en `develop` |
 | `git flow release start\|finish <versión>` | Preparar una versión desde `develop` / fusionarla en `main` y `develop` con etiqueta |
 | `git flow hotfix start\|finish <versión>` | Arreglo urgente desde `main` / fusionarlo en `main` y `develop` con etiqueta |
+| `fcrepos` | Repositorios de la organización Full-colombia (hasta 200) |
+| `fcclone <repo> [carpeta]` | Clonar `Full-colombia/<repo>` por SSH |
+| `fcssh <repo>` | URL SSH de `Full-colombia/<repo>` (`git@github.com:…`) |
 | `cat` | bat (con resaltado) |
 | `ls` | lsd (con iconos y colores) |
 | `z <nombre>` | Saltar a la carpeta más visitada que coincida (zoxide) |

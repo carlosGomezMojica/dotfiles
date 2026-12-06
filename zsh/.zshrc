@@ -10,6 +10,9 @@ fi
 typeset -U path
 path=(~/.local/bin $path)
 
+# Editor para git (commits, tags de git flow, rebase), crontab, etc.: sin esto git busca vi
+export EDITOR=nvim VISUAL=nvim
+
 # Historial compartido entre terminales y sin duplicados
 mkdir -p ~/.cache/zsh
 HISTFILE=~/.cache/zsh/history
@@ -46,6 +49,14 @@ if command -v mise >/dev/null; then
     # Claude Code siempre el de node 24 (script en ~/.local/bin); alias porque el shim de mise
     # va antes en el PATH y buscaría claude en la versión de node del proyecto
     alias claude=~/.local/bin/claude
+fi
+# Organización Full-colombia en GitHub (gh clona por SSH: git_protocol = ssh en github.com).
+# `fc` no se usa como prefijo solo porque es un builtin de zsh (editar el historial).
+if command -v gh >/dev/null; then
+    alias fcrepos='gh repo list Full-colombia -L 200'
+    # Aceptan `repo` o `Full-colombia/repo` (con el dueño dos veces gh tomaría el primero por el host)
+    fcclone() { gh repo clone "Full-colombia/${1#Full-colombia/}" "${@:2}"; }
+    fcssh() { gh repo view "Full-colombia/${1#Full-colombia/}" --json sshUrl -q .sshUrl; }
 fi
 # zoxide: `z carpeta` salta a la más visitada que coincida; `zi` la elige con fzf
 command -v zoxide >/dev/null && eval "$(zoxide init zsh)"
