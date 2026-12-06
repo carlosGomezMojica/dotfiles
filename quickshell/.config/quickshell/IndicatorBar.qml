@@ -1,5 +1,6 @@
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import QtQuick
 import QtQuick.Effects
 
@@ -337,6 +338,16 @@ PanelWindow {
                 levelColor: Theme.yellow
                 onNudged: d => Levels.nudgeBrightness(d)
             }
+        }
+    }
+
+    // SUPER + M (qs ipc call indicators music): solo la cápsula del monitor enfocado
+    Connections {
+        target: Levels
+        function onMediaRequested(tab) {
+            if (bar.screen?.name !== Hyprland.focusedMonitor?.name) return
+            if (mediaPanel.open) mediaPanel.open = false
+            else mediaPanel.openTab(tab)
         }
     }
 

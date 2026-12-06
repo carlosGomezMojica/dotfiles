@@ -24,7 +24,8 @@ local mainMod = "SUPER"
 local closeWindowBind = hl.bind(mainMod .. " + Q", hl.dsp.window.close())-- close windows
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd(lock)) -- bloquear la sesión
 
-hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'")) -- kill hyprland
+hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("qs ipc call indicators music")) -- reproductor MPD
+hl.bind(mainMod .. " + SHIFT + M", hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'")) -- kill hyprland
 
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd(menu))

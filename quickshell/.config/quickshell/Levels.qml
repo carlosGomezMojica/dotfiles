@@ -10,6 +10,9 @@ import QtQuick
 Singleton {
     id: root
 
+    // Pide abrir el panel multimedia en una pestaña (lo atiende la IndicatorBar del monitor enfocado)
+    signal mediaRequested(string tab)
+
     // --- Audio ---
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property real volume: sink?.audio?.volume ?? 0     // 0..1
@@ -157,6 +160,8 @@ Singleton {
         function volume(): void { root.show("volume") }
         // Muestra lo que suena ahora (Media.qml)
         function media(): void { if (Media.ready) root.show("media", 4000) }
+        // Abre (o cierra) el panel multimedia en la pestaña MPD (SUPER + M)
+        function music(): void { root.mediaRequested("mpd") }
     }
 
     // Glifos Nerd Font según el nivel

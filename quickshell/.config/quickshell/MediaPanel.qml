@@ -8,6 +8,8 @@ PopupWindow {
     required property Item anchorItem
     property bool open: false
     property real closedAt: 0
+    // Pestaña con la que abrir (vacía: MPD si está sonando, si no MPRIS)
+    property string initialTab: ""
 
     // Pulsar la cápsula con el panel abierto: el clic fuera ya lo cerró un instante
     // antes, así que no hay que reabrirlo
@@ -16,6 +18,13 @@ PopupWindow {
     function toggle() {
         if (!open && Date.now() - closedAt < 300) return
         open = !open
+    }
+
+    // Abrir desde el teclado (IPC) en una pestaña concreta
+    function openTab(t) {
+        initialTab = t
+        if (open) card.tab = t
+        else open = true
     }
 
     anchor.item: anchorItem
@@ -35,11 +44,12 @@ PopupWindow {
     onVisibleChanged: {
         if (visible) {
             // Con MPD sonando se abre en su pestaña; si no, en MPRIS
-            card.tab = Mpd.active ? "mpd" : "mpris"
+            card.tab = initialTab || (Mpd.active ? "mpd" : "mpris")
             card.opacity = 1
             card.y = 0
         } else {
             open = false
+            initialTab = ""
             closedAt = Date.now()
             card.opacity = 0
             card.y = -8

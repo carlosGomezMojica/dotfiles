@@ -15,7 +15,8 @@ Referencia de todo lo que hay configurado en estos dotfiles. `SUPER` es la tecla
 | `SUPER + SHIFT + V` | Historial del portapapeles |
 | `SUPER + ,` | Cerrar todas las notificaciones |
 | `SUPER + L` | Bloquear la sesión |
-| `SUPER + M` | Salir de Hyprland |
+| `SUPER + M` | Reproductor de música (MPD) |
+| `SUPER + SHIFT + M` | Salir de Hyprland |
 
 ### Ventanas y workspaces
 
@@ -92,6 +93,7 @@ La cápsula de abajo a la izquierda (símbolo de apagado) muestra al pasar el ra
 | `qs ipc call caffeine toggle\|on\|off` | Cafeína: impide apagar la pantalla y suspender |
 | `qs ipc call indicators volume\|brightness` | Mostrar el aviso de volumen / brillo |
 | `qs ipc call indicators media` | Mostrar la alerta de lo que suena |
+| `qs ipc call indicators music` | Abrir / cerrar el reproductor en la pestaña MPD (`SUPER + M`) |
 
 ## Scripts (`~/.local/bin`)
 
