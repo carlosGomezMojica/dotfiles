@@ -43,8 +43,9 @@ command -v lsd >/dev/null && alias ls='lsd'
 
 if command -v mise >/dev/null; then
     eval "$(mise activate zsh)"
-    # Claude Code siempre con node 24, aunque el proyecto fije otra versión en su mise.toml
-    alias claude='mise exec node@24 -- claude'
+    # Claude Code siempre el de node 24 (script en ~/.local/bin); alias porque el shim de mise
+    # va antes en el PATH y buscaría claude en la versión de node del proyecto
+    alias claude=~/.local/bin/claude
 fi
 # zoxide: `z carpeta` salta a la más visitada que coincida; `zi` la elige con fzf
 command -v zoxide >/dev/null && eval "$(zoxide init zsh)"

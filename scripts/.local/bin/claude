@@ -1,0 +1,14 @@
+#!/bin/sh
+# Claude Code siempre el instalado con npm en node 24 de mise, aunque el proyecto fije otra
+# versión de node en su mise.toml (el shim de mise buscaría claude en esa versión y no está).
+# Va en ~/.local/bin para que lo usen zsh, nvim (claudecode.nvim) y cualquier script.
+dir=$(mise where node@24 2>/dev/null) || {
+    echo "claude: no está instalado node 24 en mise (mise install node@24)" >&2
+    exit 127
+}
+bin="$dir/bin/claude"
+[ -x "$bin" ] || {
+    echo "claude: falta Claude Code en node 24 (mise exec node@24 -- npm i -g @anthropic-ai/claude-code)" >&2
+    exit 127
+}
+exec "$bin" "$@"

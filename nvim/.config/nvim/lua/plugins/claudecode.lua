@@ -6,5 +6,8 @@ return {
     "coder/claudecode.nvim",
     -- Sin cargar al arrancar, el servidor no existe hasta pulsar un atajo y `/ide` no ve este nvim
     lazy = false,
+    -- Ruta completa: abierto desde el lanzador, nvim no tiene ~/.local/bin en el PATH y el shim
+    -- de mise buscaría claude en la versión de node del proyecto (el script fija node 24)
+    opts = { terminal_cmd = vim.fn.expand("~/.local/bin/claude") },
   },
 }

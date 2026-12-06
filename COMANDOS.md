@@ -117,7 +117,7 @@ La cápsula de abajo a la izquierda (símbolo de apagado) muestra al pasar el ra
 | --- | --- |
 | `n` | Neovim |
 | `lg` | lazygit |
-| `claude` | Claude Code con node 24 (`mise exec node@24 -- claude`), aunque el proyecto fije otra versión de node |
+| `claude` | Claude Code de node 24 en todas partes (script en `~/.local/bin`, también lo usa nvim), aunque el proyecto fije otra versión de node |
 | `git flow init -d` | Preparar git-flow en el repo con los nombres por defecto (`main`/`develop`, `feature/`, `release/`, `hotfix/`) |
 | `git flow feature start\|finish <nombre>` | Abrir una rama de funcionalidad desde `develop` / fusionarla en `develop` |
 | `git flow release start\|finish <versión>` | Preparar una versión desde `develop` / fusionarla en `main` y `develop` con etiqueta |
