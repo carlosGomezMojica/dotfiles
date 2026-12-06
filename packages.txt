@@ -74,6 +74,7 @@ ttf-cascadia-code-nerd
 ttf-firacode-nerd
 ttf-jetbrains-mono-nerd
 unzip
+usb_modeswitch
 uwsm
 vim
 vpl-gpu-rt
