@@ -259,6 +259,20 @@ local suppressMaximizeRule = hl.window_rule({
 })
 -- suppressMaximizeRule:set_enabled(false)
 
+-- Workspace especial de Obsidian (SUPER + O): si está vacío al mostrarlo, abre Obsidian,
+-- y Obsidian se abra desde donde se abra (lanzador, terminal) va siempre ahí
+-- (on_created_empty está deprecado: se hace con el evento workspace.created)
+hl.on("workspace.created", function(ws)
+	if ws and ws.name == "special:obsidian" and ws.is_empty then
+		hl.exec_cmd("uwsm app -- obsidian")
+	end
+end)
+hl.window_rule({
+	name = "obsidian-special",
+	match = { class = "^(obsidian|md\\.obsidian\\.Obsidian)$" },
+	workspace = "special:obsidian",
+})
+
 hl.window_rule({
 	-- Fix some dragging issues with XWayland
 	name = "fix-xwayland-drags",

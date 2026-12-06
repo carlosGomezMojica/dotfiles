@@ -58,9 +58,13 @@ for i = 1, 10 do
     hl.bind(mainMod .. " + SHIFT +" .. key, hl.dsp.window.move({ workspace = i}))
 end
 
--- Special workspace
-hl.bind(mainMod .. " + D", hl.dsp.workspace.toggle_special("magic"))
-hl.bind(mainMod .. " + SHIFT + D", hl.dsp.window.move({workspace = "special:magic"}))
+-- Workspaces especiales (se superponen al actual; las reglas están en hyprland.lua)
+-- scratch: el bloc de usar y tirar
+hl.bind(mainMod .. " + D", hl.dsp.workspace.toggle_special("scratch"))
+hl.bind(mainMod .. " + SHIFT + D", hl.dsp.window.move({workspace = "special:scratch"}))
+-- obsidian: abre Obsidian solo la primera vez que se muestra vacío (on_created_empty)
+hl.bind(mainMod .. " + O", hl.dsp.workspace.toggle_special("obsidian"))
+hl.bind(mainMod .. " + SHIFT + O", hl.dsp.window.move({workspace = "special:obsidian"}))
 
 -- atajos para cambiar el workspace con Super + rueda mouse(raton)
 hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1"}))

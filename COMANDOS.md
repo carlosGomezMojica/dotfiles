@@ -30,8 +30,10 @@ Referencia de todo lo que hay configurado en estos dotfiles. `SUPER` es la tecla
 | `SUPER + SHIFT + 1…0` | Mover la ventana al workspace 1…10 |
 | `SUPER + SHIFT + H / S` | Workspace anterior / siguiente |
 | `SUPER + rueda` | Workspace anterior / siguiente |
-| `SUPER + D` | Mostrar / ocultar el workspace especial |
-| `SUPER + SHIFT + D` | Mover la ventana al workspace especial |
+| `SUPER + D` | Mostrar / ocultar el workspace especial `scratch` |
+| `SUPER + SHIFT + D` | Mover la ventana a `scratch` |
+| `SUPER + O` | Mostrar / ocultar el workspace especial `obsidian` (abre Obsidian si está vacío) |
+| `SUPER + SHIFT + O` | Mover la ventana a `obsidian` |
 | `SUPER + clic izquierdo` (arrastrar) | Mover ventana |
 | `SUPER + clic derecho` (arrastrar) | Redimensionar ventana |
 

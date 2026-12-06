@@ -133,7 +133,8 @@ La lista completa de atajos y comandos (Hyprland, Quickshell, scripts, zsh y Neo
 | `SUPER + 1…0` | Ir al workspace |
 | `SUPER + SHIFT + 1…0` | Mover ventana al workspace |
 | `SUPER + SHIFT + H / S` | Workspace anterior / siguiente |
-| `SUPER + D` | Workspace especial (`SHIFT` para mover la ventana) |
+| `SUPER + D` | Workspace especial `scratch` (`SHIFT` para mover la ventana) |
+| `SUPER + O` | Workspace especial `obsidian`, abre Obsidian si está vacío (`SHIFT` para mover la ventana) |
 | `SUPER + F` / `P` / `J` | Flotante / pseudo / cambiar split |
 | `SUPER + C` / `V` | Copiar / pegar (envía `Ctrl+Shift+C/V`) |
 | `SUPER + M` | Salir de Hyprland |
