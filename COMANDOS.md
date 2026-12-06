@@ -109,6 +109,7 @@ La cápsula de abajo a la izquierda (símbolo de apagado) muestra al pasar el ra
 | `gitSyncBranch [-r remoto]` | Traer las ramas del remoto (origin) y crear en local las que falten, con el mismo nombre y siguiéndolas |
 | `gitSyncBranch -u` | Además avanzar (solo fast-forward) las ramas locales que vayan por detrás; las divergentes no se tocan |
 | `gitSyncBranch -n` | En seco: mostrar qué haría |
+| `p12-pfx <archivo.p12> <clave>` | Convertir un certificado `.p12` en `.pfx` con la misma clave (openssl; lee también los `.p12` antiguos con `-legacy`) |
 | `greeter-sync` | Copiar tema, fuente y wallpaper a la pantalla de inicio (lo llaman `theme` y `font`) |
 
 ## Terminal (zsh)

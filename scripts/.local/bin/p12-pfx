@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Convierte un certificado PKCS#12 .p12 en .pfx con la misma clave, usando openssl.
+#   p12-pfx <archivo.p12> <clave>    crea <archivo>.pfx junto al original
+# Los .p12 antiguos (RC2/3DES) se leen con -legacy; el .pfx sale con los algoritmos
+# actuales de OpenSSL 3. La clave privada no toca el disco: se queda en memoria.
+set -euo pipefail
+
+usage() { sed -n '2,3s/^# \{0,1\}//p' "$0"; }
+[[ ${1:-} == -h || ${1:-} == --help ]] && { usage; exit 0; }
+[[ $# -eq 2 ]] || { usage >&2; exit 1; }
+
+in="$1"
+[[ -f $in ]] || { echo "p12-pfx: no existe el archivo '$in'" >&2; exit 1; }
+out="${in%.*}.pfx"
+[[ $out == "$in" ]] && out="$in.pfx"
+[[ -e $out ]] && { echo "p12-pfx: ya existe '$out'; no se sobrescribe" >&2; exit 1; }
+
+# La clave va por variable de entorno, no como argumento (se vería en ps)
+export P12_PFX_PASS="$2"
+
+# Comprueba la clave y si hace falta el proveedor legacy
+legacy=()
+if ! openssl pkcs12 -in "$in" -noout -passin env:P12_PFX_PASS 2>/dev/null; then
+    if openssl pkcs12 -legacy -in "$in" -noout -passin env:P12_PFX_PASS 2>/dev/null; then
+        legacy=(-legacy)
+    else
+        echo "p12-pfx: no se pudo abrir '$in' (¿clave incorrecta o archivo dañado?)" >&2
+        exit 1
+    fi
+fi
+
+# Si falla a medias, no dejar un .pfx incompleto
+trap 'rm -f "$out"' ERR
+umask 077
+# openssl lee la entrada dos veces (certificados y clave), así que el PEM va en
+# memoria y entra por dos sustituciones de proceso en vez de por una sola tubería
+pem="$(openssl pkcs12 "${legacy[@]}" -in "$in" -nodes -passin env:P12_PFX_PASS)"
+openssl pkcs12 -export -in <(printf '%s\n' "$pem") -inkey <(printf '%s\n' "$pem") \
+    -out "$out" -passout env:P12_PFX_PASS
+trap - ERR
+
+echo "Creado $out"
