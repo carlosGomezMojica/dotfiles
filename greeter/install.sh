@@ -21,14 +21,17 @@ chmod -R a+rX /usr/share/quickshell-greeter
 [[ -f /etc/greetd/config.toml && ! -f /etc/greetd/config.toml.orig ]] && cp /etc/greetd/config.toml /etc/greetd/config.toml.orig
 install -Dm644 "$repo/greeter/config.toml" /etc/greetd/config.toml
 install -Dm644 "$repo/greeter/hyprland.lua" /etc/greetd/hyprland.lua
+install -Dm644 "$repo/hypr/.config/hypr/keyboard.lua" /etc/greetd/keyboard.lua
 
 # 3. Datos del tema para el greeter (escribibles por el usuario: los actualiza greeter-sync)
 install -d -o "$owner" -g "$owner" -m 755 /var/lib/quickshell-greeter
 sudo -u "$owner" HOME="$home" USER="$owner" "$repo/theme/.local/bin/greeter-sync"
 
-# 4. Teclado Dvorak también en la consola y para X11/Wayland por defecto
-localectl set-x11-keymap us pc105 dvorak-intl
-localectl set-keymap dvorak || true
+# 4. Distribución de teclado global (US internacional): X11, consola, y Hyprland y el
+#    greeter, que la leen de /etc/vconsole.conf (keyboard.lua). Con --no-convert cada
+#    una se fija por separado (si no, la segunda deduce la otra y la pisa)
+localectl --no-convert set-keymap us-acentos
+localectl --no-convert set-x11-keymap us pc105 intl
 
 echo "greeter instalado en /usr/share/quickshell-greeter y /etc/greetd"
 

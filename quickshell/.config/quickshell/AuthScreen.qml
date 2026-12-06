@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.UPower
 import QtQuick
 import QtQuick.Effects
@@ -190,7 +191,18 @@ Item {
         }
 
         StatusPill {
-            label: "DVORAK"
+            // Distribución global del sistema (localectl → /etc/vconsole.conf), la misma que
+            // usan Hyprland y el greeter (keyboard.lua): p. ej. "US INTL"
+            FileView { id: vconsole; path: "/etc/vconsole.conf"; watchChanges: true; onFileChanged: reload() }
+            readonly property var xkb: {
+                const m = {}
+                for (const line of vconsole.text().split("\n")) {
+                    const kv = line.match(/^\s*(XKB\w+)\s*=\s*"?([^"]*)"?\s*$/)
+                    if (kv) m[kv[1]] = kv[2]
+                }
+                return m
+            }
+            label: ((xkb.XKBLAYOUT || "us") + (xkb.XKBVARIANT ? " " + xkb.XKBVARIANT : "")).toUpperCase()
             dotColor: Theme.accent
             color: Qt.alpha(Theme.bg, 0.55)
         }

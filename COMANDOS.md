@@ -1,6 +1,6 @@
 # Comandos y atajos
 
-Referencia de todo lo que hay configurado en estos dotfiles. `SUPER` es la tecla Windows; el teclado es **Dvorak**, por eso el movimiento usa `H/S/N/T` (izquierda / derecha / arriba / abajo) en lugar de HJKL.
+Referencia de todo lo que hay configurado en estos dotfiles. `SUPER` es la tecla Windows; el teclado es **Dvorak** (en su firmware; el sistema usa US internacional, que se cambia con `sudo localectl --no-convert set-x11-keymap us pc105 <variante>` y `hyprctl reload`), por eso el movimiento usa `H/S/N/T` (izquierda / derecha / arriba / abajo) en lugar de HJKL.
 
 ## Hyprland (escritorio)
 

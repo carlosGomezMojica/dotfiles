@@ -5,10 +5,16 @@
 hl.env("QS_THEME_DIR", "/var/lib/quickshell-greeter/theme")
 hl.env("XCURSOR_SIZE", "24")
 
+-- Misma distribución que la sesión: la global del sistema (keyboard.lua, copiado aquí
+-- por greeter/install.sh, la lee de /etc/vconsole.conf)
+local kb = dofile("/etc/greetd/keyboard.lua")
+
 hl.config({
     input = {
-        kb_layout  = "us",
-        kb_variant = "dvorak-intl",
+        kb_layout  = kb.layout,
+        kb_variant = kb.variant,
+        kb_model   = kb.model,
+        kb_options = kb.options,
         touchpad   = { natural_scroll = false },
     },
     misc = {

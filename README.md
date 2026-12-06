@@ -1,6 +1,6 @@
 # dotfiles
 
-Configuración personal de **Arch Linux + Hyprland**, con una shell propia escrita en **Quickshell** (QML) y un sistema de temas (colores + wallpapers) compartido por Hyprland, Quickshell y kitty. Teclado **Dvorak** (`dvorak-intl`).
+Configuración personal de **Arch Linux + Hyprland**, con una shell propia escrita en **Quickshell** (QML) y un sistema de temas (colores + wallpapers) compartido por Hyprland, Quickshell y kitty. Teclado **Dvorak** en el firmware y distribución US internacional (`us` + `intl`) en todo el sistema.
 
 ## Qué incluye
 
@@ -52,8 +52,8 @@ Configuración personal de **Arch Linux + Hyprland**, con una shell propia escri
 - Carátulas: `cover.jpg`/`folder.jpg`/`front.jpg` de la carpeta del álbum o la imagen incrustada en el archivo.
 
 ### Bloqueo e inicio de sesión
-- **Bloqueo** (`SUPER + L`, a los 10 min de inactividad junto con el apagado de pantalla y antes de suspender): el wallpaper desenfocado, la hora grande sobre cristal con la fecha, tu usuario y la contraseña, batería, red y DVORAK arriba, lo que suena abajo a la izquierda (con controles) y suspender / reiniciar / apagar abajo a la derecha.
-- **Inicio de sesión** con el mismo diseño (greetd + Quickshell), teclado Dvorak y selector de sesión. Sigue el tema, la fuente y el wallpaper que elijas. Instalación: `sudo pacman -S greetd`, `sudo greeter/install.sh` y, tras probar, `sudo greeter/install.sh --enable` (vuelta atrás: `sudo systemctl disable greetd && sudo systemctl enable sddm`).
+- **Bloqueo** (`SUPER + L`, a los 10 min de inactividad junto con el apagado de pantalla y antes de suspender): el wallpaper desenfocado, la hora grande sobre cristal con la fecha, tu usuario y la contraseña, batería, red y distribución de teclado arriba, lo que suena abajo a la izquierda (con controles) y suspender / reiniciar / apagar abajo a la derecha.
+- **Inicio de sesión** con el mismo diseño (greetd + Quickshell), la misma distribución de teclado y selector de sesión. Sigue el tema, la fuente y el wallpaper que elijas. Instalación: `sudo pacman -S greetd`, `sudo greeter/install.sh` y, tras probar, `sudo greeter/install.sh --enable` (vuelta atrás: `sudo systemctl disable greetd && sudo systemctl enable sddm`).
 
 ### Portapapeles
 - `SUPER + SHIFT + V` abre el historial de todo lo copiado (texto, enlaces e imágenes, vía **cliphist**), con el diseño del lanzador: buscador, lista y vista previa.

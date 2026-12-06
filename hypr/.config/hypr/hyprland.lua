@@ -207,12 +207,15 @@ hl.config({
 ---- INPUT ----
 ---------------
 
+-- La distribución es la global del sistema (localectl), ver keyboard.lua
+local kb = require("keyboard")
+
 hl.config({
 	input = {
-		kb_layout = "us",
-		kb_variant = "dvorak-intl",
-		kb_model = "",
-		kb_options = "",
+		kb_layout = kb.layout,
+		kb_variant = kb.variant,
+		kb_model = kb.model,
+		kb_options = kb.options,
 		kb_rules = "",
 
 		follow_mouse = 1,

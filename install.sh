@@ -105,7 +105,7 @@ step "Tema y fuente"
 ~/.local/bin/theme "$(<~/.config/theme/current)" || warn "theme: vuelve a ejecutarlo dentro de Hyprland"
 ~/.local/bin/font "$(<~/.config/theme/font)" || warn "font: vuelve a ejecutarlo dentro de Hyprland"
 
-# 9. Inicio de sesión: greetd + Quickshell (y teclado Dvorak en la consola)
+# 9. Inicio de sesión: greetd + Quickshell (y la distribución de teclado global)
 step "Inicio de sesión (greetd)"
 sudo greeter/install.sh --enable
 
