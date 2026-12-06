@@ -2,8 +2,8 @@ import Quickshell
 import QtQuick
 
 // Cápsula de red arriba a la izquierda. Colapsada: 4 segmentos de señal y la barrita de bluetooth.
-// Al pasar el ratón muestra reloj | red | bluetooth; cada zona abre su panel al pulsarla
-// (CalendarPanel, NetworkPanel y BluetoothPanel).
+// Al pasar el ratón muestra red | bluetooth; cada zona abre su panel al pulsarla
+// (NetworkPanel y BluetoothPanel). El reloj está en ClockBar, abajo a la derecha.
 PanelWindow {
     id: bar
     required property var modelData
@@ -21,12 +21,7 @@ PanelWindow {
     mask: Region { item: hotspot }
 
     // Expandida al pasar el ratón o mientras un panel está abierto
-    readonly property bool expanded: hover.hovered || panel.open || calendarPanel.open || btPanel.open
-
-    SystemClock {
-        id: clockSource
-        precision: SystemClock.Minutes
-    }
+    readonly property bool expanded: hover.hovered || panel.open || btPanel.open
 
     // Zona de detección: estable, sin animaciones
     Item {
@@ -41,8 +36,7 @@ PanelWindow {
         TapHandler {
             onTapped: eventPoint => {
                 const x = eventPoint.position.x
-                if (x < separator.mapToItem(hotspot, 0, 0).x) calendarPanel.toggle()
-                else if (x < btSeparator.mapToItem(hotspot, 0, 0).x) panel.toggle()
+                if (x < btSeparator.mapToItem(hotspot, 0, 0).x) panel.toggle()
                 else btPanel.toggle()
             }
         }
@@ -59,7 +53,7 @@ PanelWindow {
         radius: height / 2
         color: Theme.bg
         border.width: 1
-        border.color: panel.open || calendarPanel.open || btPanel.open ? Theme.accent : Theme.border
+        border.color: panel.open || btPanel.open ? Theme.accent : Theme.border
 
         Behavior on y      { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
         Behavior on width  { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
@@ -83,22 +77,6 @@ PanelWindow {
             spacing: 8
             opacity: pill.expanded ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 150 } }
-
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: Qt.formatTime(clockSource.date, "HH:mm")
-                color: Theme.text
-                font.family: Theme.font
-                font.pixelSize: 11
-            }
-
-            Rectangle {
-                id: separator
-                anchors.verticalCenter: parent.verticalCenter
-                width: 1
-                height: 14
-                color: Theme.border
-            }
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter
@@ -146,11 +124,6 @@ PanelWindow {
 
     NetworkPanel {
         id: panel
-        anchorItem: pill
-    }
-
-    CalendarPanel {
-        id: calendarPanel
         anchorItem: pill
     }
 

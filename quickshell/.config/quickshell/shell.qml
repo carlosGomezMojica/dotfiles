@@ -12,6 +12,7 @@ ShellRoot {
 			NetworkBar { modelData: perScreen.modelData }
 			IndicatorBar { modelData: perScreen.modelData }
 			PowerBar { modelData: perScreen.modelData }
+			ClockBar { modelData: perScreen.modelData }
 		}
 	}
 
