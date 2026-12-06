@@ -35,6 +35,34 @@ Singleton {
     // Ajuste relativo (rueda o dos dedos sobre la cápsula)
     function nudgeVolume(d) { setVolume(volume + d) }
 
+    // --- Salidas de audio ---
+    // Sinks de hardware (sin streams de apps). Elegir uno lo hace el predeterminado de
+    // WirePlumber (se guarda entre sesiones) y los streams que siguen al predeterminado se mueven solos.
+    readonly property var sinks: Pipewire.nodes.values.filter(n => n.isSink && !n.isStream && n.audio)
+
+    function setSink(node) { Pipewire.preferredDefaultAudioSink = node }
+
+    function sinkName(n) { return n?.nickname || n?.description || n?.name || "" }
+
+    // Tipo de salida según el nombre del nodo de ALSA/bluez
+    function sinkKind(n) {
+        const name = n?.name ?? ""
+        return name.startsWith("bluez") ? "BLUETOOTH"
+            : name.includes("hdmi") ? "HDMI"
+            : name.includes("iec958") ? "S/PDIF"
+            : name.includes("usb") ? "USB"
+            : name.includes("analog") ? "ANALÓGICO"
+            : "AUDIO"
+    }
+
+    function sinkIcon(n) {
+        const kind = sinkKind(n)
+        return String.fromCodePoint(kind === "BLUETOOTH" ? 0xF02CB   // nf-md-headphones
+            : kind === "HDMI" ? 0xF0379                               // nf-md-monitor
+            : kind === "USB" ? 0xF0553                                // nf-md-usb
+            : 0xF04C3)                                                // nf-md-speaker
+    }
+
     function toggleMute() {
         if (!sink?.audio) return
         fromUi.restart()

@@ -9,6 +9,9 @@ Rectangle {
     property string tab: "mpris"
     // El panel la activa mientras está abierto (refrescar la posición, foco del teclado)
     property bool active: false
+    // Lista de salidas de audio desplegada (clic en el icono del volumen)
+    property bool outputsOpen: false
+    onActiveChanged: if (!active) outputsOpen = false
 
     readonly property var player: Media.player
     readonly property bool hasPlayer: player !== null && (player.trackTitle ?? "") !== ""
@@ -76,14 +79,19 @@ Rectangle {
         }
     }
 
-    // Recuadro de nivel: slider + casilla con el porcentaje
+    // Recuadro de nivel: icono + slider + casilla con el porcentaje
     component LevelBox: Rectangle {
         id: box
         property real value
         property string label
         property color levelColor
+        property string icon
+        // Icono como botón (volumen: abre el selector de salida)
+        property bool iconClickable: false
+        property bool iconActive: false
         signal moved(real value)
         signal labelClicked()
+        signal iconClicked()
 
         width: parent.width
         height: 42
@@ -92,10 +100,41 @@ Rectangle {
         border.width: 1
         border.color: box.levelColor
 
+        Rectangle {
+            id: iconBox
+            anchors.verticalCenter: parent.verticalCenter
+            x: 8
+            width: 26
+            height: 26
+            radius: 8
+            color: box.iconActive || iconArea.containsMouse ? Qt.alpha(box.levelColor, 0.12) : "transparent"
+            border.width: box.iconClickable ? 1 : 0
+            border.color: box.iconActive ? box.levelColor : iconArea.containsMouse ? Theme.highlight : "transparent"
+
+            Behavior on color { ColorAnimation { duration: 150 } }
+
+            CenteredText {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: box.icon
+                color: box.levelColor
+                font.family: Theme.font
+                font.pixelSize: 14
+            }
+
+            MouseArea {
+                id: iconArea
+                anchors.fill: parent
+                enabled: box.iconClickable
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: box.iconClicked()
+            }
+        }
+
         LevelSlider {
             anchors.verticalCenter: parent.verticalCenter
-            x: 14
-            width: parent.width - 14 - valueBox.width - 22
+            x: iconBox.x + iconBox.width + 10
+            width: parent.width - x - valueBox.width - 22
             value: box.value
             fillColor: box.levelColor
             onMoved: v => box.moved(v)
@@ -242,13 +281,96 @@ Rectangle {
             }
         }
 
-        // Volumen (clic en el porcentaje: silenciar)
+        // Volumen (clic en el icono: elegir salida; en el porcentaje: silenciar)
         LevelBox {
             value: Levels.volume
             label: Levels.muted ? "MUTE" : Math.round(Levels.volume * 100) + "%"
             levelColor: Levels.muted ? Theme.muted : Theme.error
+            icon: Levels.sinkIcon(Levels.sink)
+            iconClickable: true
+            iconActive: root.outputsOpen
             onMoved: v => Levels.setVolume(v)
             onLabelClicked: Levels.toggleMute()
+            onIconClicked: root.outputsOpen = !root.outputsOpen
+        }
+
+        // Selector de salida: una fila por sink, la activa con borde y punto en rojo
+        Column {
+            width: parent.width
+            spacing: 6
+            visible: root.outputsOpen
+
+            Label { text: "SALIDA DE AUDIO" }
+
+            Repeater {
+                model: Levels.sinks
+
+                delegate: Rectangle {
+                    id: row
+                    required property var modelData
+                    readonly property bool current: modelData === Levels.sink
+
+                    width: parent.width
+                    height: 36
+                    radius: 10
+                    color: current ? Qt.alpha(Theme.error, 0.08)
+                        : rowArea.containsMouse ? Qt.alpha(Theme.highlight, 0.12) : "transparent"
+                    border.width: 1
+                    border.color: current ? Theme.error : rowArea.containsMouse ? Theme.highlight : Theme.panelBorder
+
+                    Behavior on color { ColorAnimation { duration: 150 } }
+                    Behavior on border.color { ColorAnimation { duration: 150 } }
+
+                    CenteredText {
+                        id: rowIcon
+                        x: 14
+                        text: Levels.sinkIcon(row.modelData)
+                        color: row.current ? Theme.error : Theme.muted
+                        font.family: Theme.font
+                        font.pixelSize: 14
+                    }
+
+                    CenteredText {
+                        x: rowIcon.x + 26
+                        width: kind.x - x - 10
+                        elide: Text.ElideRight
+                        text: Levels.sinkName(row.modelData)
+                        color: row.current ? Theme.text : Theme.muted
+                        font.family: Theme.font
+                        font.pixelSize: 11
+                    }
+
+                    CenteredText {
+                        id: kind
+                        anchors.right: dot.left
+                        anchors.rightMargin: 10
+                        text: Levels.sinkKind(row.modelData)
+                        color: Theme.muted
+                        font.family: Theme.font
+                        font.pixelSize: 9
+                        font.letterSpacing: 1
+                    }
+
+                    Rectangle {
+                        id: dot
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.right: parent.right
+                        anchors.rightMargin: 14
+                        width: 6
+                        height: 6
+                        radius: 3
+                        color: row.current ? Theme.error : Theme.panelBorder
+                    }
+
+                    MouseArea {
+                        id: rowArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Levels.setSink(row.modelData)
+                    }
+                }
+            }
         }
 
         // Brillo
@@ -256,6 +378,7 @@ Rectangle {
             value: Levels.brightness
             label: Math.round(Levels.brightness * 100) + "%"
             levelColor: Theme.yellow
+            icon: Levels.brightnessIcon(Levels.brightness)
             onMoved: v => Levels.setBrightness(v)
         }
     }
