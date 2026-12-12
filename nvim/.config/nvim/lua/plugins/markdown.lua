@@ -1,6 +1,6 @@
 -- Markdown: render-markdown y markdown-preview vienen del extra lang.markdown de LazyVim.
 -- Aquí: imágenes en el buffer (snacks.image, kitty) y pegar imágenes del portapapeles (img-clip)
-local vault = vim.fn.expand("~/Documentos/notas")
+local vault = require("config.vault")
 -- Reglas de markdownlint compartidas por el linter y el formateo al guardar
 local mdlint_config = vim.fn.stdpath("config") .. "/.markdownlint.yaml"
 
@@ -86,14 +86,14 @@ return {
         -- También al soltar un archivo de imagen arrastrado sobre la terminal
         drag_and_drop = { enabled = true, insert_mode = true },
       },
-      dirs = {
-        -- En el vault: todas en <vault>/assets y enlace de Obsidian
-        [vault] = {
-          dir_path = vault .. "/assets",
+      -- En el vault: todas en su carpeta de adjuntos (config/vault.lua) y enlace de Obsidian
+      dirs = vault.path and {
+        [vault.path] = {
+          dir_path = vault.path .. "/" .. vault.attachments,
           relative_to_current_file = false,
           template = "![[$FILE_NAME]]",
         },
-      },
+      } or nil,
     },
   },
 }

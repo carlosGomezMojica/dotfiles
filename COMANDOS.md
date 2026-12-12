@@ -172,7 +172,7 @@ Prefijo `Ctrl + B`; estos atajos funcionan sin él.
 | `<leader>cf` | Formatear |
 | `]d` / `[d` | Diagnóstico siguiente / anterior |
 
-### Markdown y notas (vault `~/Documentos/notas`)
+### Markdown y notas (vault de Obsidian: `$OBSIDIAN_VAULT`, `~/Documentos/notas` o el primero en `~/Documents`)
 
 | Atajo | Función |
 | --- | --- |
@@ -182,7 +182,8 @@ Prefijo `Ctrl + B`; estos atajos funcionan sin él.
 | `zg` / `zw` | Añadir la palabra al diccionario / marcarla como incorrecta |
 | `<leader>us` | Alternar el corrector |
 | `<leader>cp` | Vista previa en el navegador |
-| `<leader>ip` | Pegar imagen del portapapeles (en el vault `![[...]]` en `assets/`) |
+| `<leader>ip` | Pegar imagen del portapapeles (en el vault `![[...]]` en su carpeta de adjuntos; fuera, en `assets/` junto al archivo) |
+| `<leader>oa` | Abrir la nota (o el enlace bajo el cursor) en la app de Obsidian y mostrar su workspace especial |
 | `<leader>on` | Nueva nota |
 | `<leader>oo` | Buscar nota |
 | `<leader>os` | Buscar texto en las notas |
