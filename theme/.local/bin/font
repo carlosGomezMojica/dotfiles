@@ -46,7 +46,7 @@ fc-cache -f >/dev/null 2>&1 || true
 # kitty (incluido desde kitty.conf); SIGUSR1 recarga la configuración
 kitty_font="$HOME/.config/kitty/current-font.conf"
 mkdir -p "$(dirname "$kitty_font")"
-printf '# Generado por `font`: no editar\nfont_family %s\n' "$font" > "$kitty_font"
+printf "# Generado por \`font\`: no editar\nfont_family %s\n" "$font" > "$kitty_font"
 pkill -USR1 -x kitty || true
 
 # GTK 3/4 (dconf)
