@@ -13,3 +13,6 @@ kitty/.config/kitty/current-font.conf
 
 # Ajustes locales de Claude Code
 .claude/settings.local.json
+
+# Flujo EGM: prompts y salidas en bruto de Codex
+.egm/**/.codex_*
