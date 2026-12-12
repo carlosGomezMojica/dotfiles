@@ -63,6 +63,7 @@ ripgrep
 rustup
 satty
 sddm
+shellcheck
 slurp
 smartmontools
 snap-pac
