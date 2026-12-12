@@ -78,3 +78,7 @@ if command -v ng >/dev/null && ng_completion=$(ng completion script 2>/dev/null)
     source <(print -r -- "$ng_completion")
 fi
 unset ng_completion
+
+# Android SDK (Full Suit / Flutter)
+export ANDROID_HOME="$HOME/Android/Sdk"
+export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
