@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Uso de Claude Code como un JSON listo para la cápsula (Ai.qml).
+"""Uso de Claude Code y de Codex como un JSON listo para la cápsula (Ai.qml):
+{"claude": {...}, "codex": {...}}, los dos con la misma forma (plan, session, weekly,
+today, live, fetchedAt, error).
 
-Basado en el colector de Omarchy (bin/omarchy-agent-usage-claude):
+Claude, basado en el colector de Omarchy (bin/omarchy-agent-usage-claude):
 - Límites oficiales de la cuenta: GET https://api.anthropic.com/api/oauth/usage con el
   token OAuth de Claude Code (~/.claude/.credentials.json). `five_hour` es la sesión y
   `seven_day` la semana; `utilization` viene en porcentaje (0.6 = 0,6 %).
@@ -10,6 +12,12 @@ Basado en el colector de Omarchy (bin/omarchy-agent-usage-claude):
 El endpoint limita las consultas con facilidad: los límites se guardan en caché 15 min
 (--force pide de nuevo, como mucho una vez por minuto). El token solo viaja en la cabecera
 a api.anthropic.com: nunca se guarda ni se imprime.
+
+Codex, solo de los registros locales (~/.codex/sessions/**/*.jsonl), sin red: cada evento
+`token_count` trae `last_token_usage` (tokens de esa respuesta) y `rate_limits` con los
+límites oficiales que devolvió el servidor (`primary` = 5 h y `secondary` = semana, en %
+y `resets_at` en segundos). Se toma la medida más reciente, así que solo se actualiza al
+usar Codex; si su ventana ya se reinició, el uso es 0.
 """
 
 from __future__ import annotations
@@ -28,6 +36,7 @@ CACHE_SECONDS = 15 * 60
 FORCE_MIN_SECONDS = 60
 
 CLAUDE_DIR = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+CODEX_DIR = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 CACHE_FILE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "ai-usage" / "limits.json"
 
 UTC = dt.timezone.utc
@@ -191,11 +200,102 @@ def tokens_since(rows, since: dt.datetime | None) -> int:
     return sum(t for when, t in rows if since and when >= since)
 
 
+# ------------------------------------------------------------------ codex
+
+
+def codex_scan(since: dt.datetime) -> tuple[list[tuple[dt.datetime, int]], dict | None, dt.datetime | None]:
+    """(filas de tokens, límites más recientes, momento de esa medida) de las sesiones de
+    Codex modificadas desde `since`."""
+    rows = []
+    latest, latest_at = None, None
+    root = CODEX_DIR / "sessions"
+    for path in root.glob("**/*.jsonl"):
+        try:
+            if dt.datetime.fromtimestamp(path.stat().st_mtime, UTC) < since:
+                continue
+            previous_total = None
+            with open(path, errors="replace") as f:
+                for line in f:
+                    if '"token_count"' not in line:
+                        continue
+                    try:
+                        entry = json.loads(line)
+                    except ValueError:
+                        continue
+                    payload = entry.get("payload")
+                    if not isinstance(payload, dict) or payload.get("type") != "token_count":
+                        continue
+                    when = parse_time(entry.get("timestamp"))
+                    if not when:
+                        continue
+                    info = payload.get("info")
+                    if isinstance(info, dict):
+                        # El mismo total se repite en eventos que solo actualizan los límites
+                        total = (info.get("total_token_usage") or {}).get("total_tokens")
+                        last = int((info.get("last_token_usage") or {}).get("total_tokens") or 0)
+                        if total != previous_total and last:
+                            rows.append((when, last))
+                        previous_total = total
+                    limits = payload.get("rate_limits")
+                    if isinstance(limits, dict) and (latest_at is None or when > latest_at):
+                        latest, latest_at = limits, when
+        except OSError:
+            continue
+    rows.sort()
+    return rows, latest, latest_at
+
+
+def codex_bucket(limits: dict, minutes: int) -> dict:
+    """Ventana de `minutes` (300 = sesión, 10080 = semana), con -1 si no hay medida."""
+    for key in ("primary", "secondary"):
+        b = limits.get(key)
+        if not isinstance(b, dict) or int(b.get("window_minutes") or 0) != minutes:
+            continue
+        reset = parse_time(b.get("resets_at"))
+        if reset and reset <= now():
+            return {"percent": 0.0, "resetsAt": ""}   # ventana nueva, aún sin uso
+        try:
+            percent = min(1.0, max(0.0, float(b.get("used_percent") or 0) / 100.0))
+        except (TypeError, ValueError):
+            break
+        return {"percent": percent, "resetsAt": reset.isoformat() if reset else ""}
+    return {"percent": -1, "resetsAt": ""}
+
+
+def codex() -> dict:
+    rows, limits, measured = codex_scan(now() - SEVEN_DAYS - dt.timedelta(days=1))
+    limits = limits or {}
+    session = codex_bucket(limits, 300)
+    weekly = codex_bucket(limits, 10080)
+
+    session_reset = parse_time(session["resetsAt"])
+    weekly_reset = parse_time(weekly["resetsAt"])
+    session_start = session_reset - FIVE_HOURS if session_reset else None
+    weekly_start = weekly_reset - SEVEN_DAYS if weekly_reset else now() - SEVEN_DAYS
+    session["tokens"] = tokens_since(rows, session_start)
+    weekly["tokens"] = tokens_since(rows, weekly_start)
+
+    plan = str(limits.get("plan_type") or "")
+    found = measured is not None
+    return {
+        "plan": plan[:1].upper() + plan[1:],
+        "session": session,
+        "weekly": weekly,
+        "today": tokens_since(rows, local_midnight()),
+        "live": found,
+        "fetchedAt": measured.isoformat() if measured else "",
+        "error": "" if found else "Sin registros recientes de Codex: los límites aparecen al usarlo.",
+    }
+
+
 # ------------------------------------------------------------------ registro
 
 
-def main() -> int:
-    force = "--force" in sys.argv[1:]
+def local_midnight() -> dt.datetime:
+    return dt.datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+
+
+def claude(force: bool) -> dict:
     lims, live, fetched, error = limits(force)
     _, plan = credentials()
     rows = usage_rows()
@@ -213,19 +313,23 @@ def main() -> int:
     weekly_reset = parse_time(weekly["resetsAt"])
     weekly_start = weekly_reset - SEVEN_DAYS if weekly_reset else now() - SEVEN_DAYS
 
-    local_midnight = dt.datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
     session["tokens"] = tokens_since(rows, session_start)
     weekly["tokens"] = tokens_since(rows, weekly_start)
 
-    json.dump({
+    return {
         "plan": plan,
         "session": session,
         "weekly": weekly,
-        "today": tokens_since(rows, local_midnight.astimezone(UTC)),
+        "today": tokens_since(rows, local_midnight()),
         "live": live,
         "fetchedAt": dt.datetime.fromtimestamp(fetched, UTC).isoformat() if fetched else "",
         "error": error,
-    }, sys.stdout)
+    }
+
+
+def main() -> int:
+    force = "--force" in sys.argv[1:]
+    json.dump({"claude": claude(force), "codex": codex()}, sys.stdout)
     print()
     return 0
 

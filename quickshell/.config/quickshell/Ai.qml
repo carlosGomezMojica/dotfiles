@@ -4,26 +4,18 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 
-// Uso de Claude Code (sesión de 5 h y semana) para la cápsula central. Los datos salen de
-// scripts/ai-usage.py: límites oficiales de la cuenta y tokens de los registros locales.
+// Uso de IA (sesión de 5 h y semana) de Codex y Claude Code para la cápsula central. Los
+// datos salen de scripts/ai-usage.py: límites oficiales y tokens de los registros locales.
 Singleton {
     id: root
 
     readonly property string script: Quickshell.shellDir + "/scripts/ai-usage.py"
 
-    property var data: null
-    readonly property bool ready: data !== null
-    readonly property string plan: data?.plan ?? ""
-    readonly property real sessionPercent: Math.max(0, data?.session?.percent ?? 0)
-    readonly property real weeklyPercent: Math.max(0, data?.weekly?.percent ?? 0)
-    readonly property bool hasLimits: (data?.session?.percent ?? -1) >= 0
-    readonly property var sessionReset: parse(data?.session?.resetsAt)
-    readonly property var weeklyReset: parse(data?.weekly?.resetsAt)
-    readonly property real sessionTokens: data?.session?.tokens ?? 0
-    readonly property real weeklyTokens: data?.weekly?.tokens ?? 0
-    readonly property real todayTokens: data?.today ?? 0
-    readonly property bool live: data?.live ?? false
-    readonly property string error: data?.error ?? ""
+    // Lo mismo para cada herramienta (AiProvider): Ai.codex.sessionPercent, Ai.claude.weeklyReset…
+    readonly property AiProvider codex: AiProvider { name: "CODEX"; tone: Theme.success }   // verde
+    readonly property AiProvider claude: AiProvider { name: "CLAUDE"; tone: Theme.warning } // naranja
+    readonly property var providers: [codex, claude]
+    readonly property bool ready: codex.ready || claude.ready
 
     // Reloj para las cuentas atrás
     property date now: new Date()
@@ -62,7 +54,11 @@ Singleton {
         id: usage
         stdout: StdioCollector {
             onStreamFinished: {
-                try { root.data = JSON.parse(text) } catch (e) {}
+                try {
+                    const parsed = JSON.parse(text)
+                    root.codex.data = parsed.codex ?? null
+                    root.claude.data = parsed.claude ?? null
+                } catch (e) {}
             }
         }
     }

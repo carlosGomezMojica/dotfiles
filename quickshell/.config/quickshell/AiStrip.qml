@@ -1,32 +1,29 @@
 import QtQuick
 
-// Uso de IA en la cápsula colapsada: 5 segmentos con el uso de la sesión, en naranja
-Row {
+// Uso de IA en la cápsula colapsada: dos barras continuas con el uso de la sesión,
+// Codex (verde) arriba y Claude (naranja) abajo
+Column {
     id: root
-    spacing: 2
-
-    readonly property int filled: Math.round(Ai.sessionPercent * 5)
+    spacing: 1
 
     Repeater {
-        model: 5
+        model: Ai.providers
 
-        delegate: Item {
-            id: seg
-            required property int index
-            readonly property bool on: index < root.filled
+        delegate: Rectangle {
+            id: bar
+            required property var modelData
 
-            width: 4
-            height: 9   // misma altura que la cápsula colapsada
+            width: 28    // lo que ocupaban 5 segmentos de 4 px con 2 px entre ellos
+            height: 4    // dos filas + 1 px = alto de la cápsula colapsada (9)
+            radius: 0    // estilo cuadrado, como BatteryStrip
+            color: Theme.surface
 
             Rectangle {
-                anchors.centerIn: parent
-                width: parent.width
-                height: seg.on ? 5 : 3
-                radius: 0   // estilo cuadrado, como BatteryStrip
-                color: seg.on ? Theme.warning : Theme.surface
+                width: parent.width * Math.min(1, bar.modelData.sessionPercent)
+                height: parent.height
+                color: bar.modelData.tone
 
-                Behavior on height { NumberAnimation { duration: 150 } }
-                Behavior on color  { ColorAnimation { duration: 150 } }
+                Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
             }
         }
     }
