@@ -80,6 +80,7 @@ La cápsula de abajo a la izquierda (símbolo de apagado) muestra al pasar el ra
 | Reproductor MPD: reproduciendo | `Espacio` pausa; `←→` canción anterior / siguiente; la rueda del ratón o el anillo ajustan el volumen un 2 %; `P` abre «Reproduciendo» desde cualquier pantalla; `A` o clic derecho en la carátula o el texto: añadir a una lista |
 | Reproductor MPD: acciones y nombre | `A` o mantener el centro / clic derecho abren las acciones; en «Nombre» se escribe, `Enter` guarda y `Esc` cancela; en «Confirmar» está seleccionado Cancelar |
 | Red (contraseña) | `Enter` conecta, `Esc` cancela |
+| Calendario | Clic en un día lo selecciona; `Enter` añade o guarda la tarea / nota; `Esc` cancela la edición, vacía el campo o, vacío, cierra el panel |
 
 ### Comandos IPC (`qs ipc call <destino> <función>`)
 
@@ -112,6 +113,20 @@ La cápsula de abajo a la izquierda (símbolo de apagado) muestra al pasar el ra
 | `gitSyncBranch -n` | En seco: mostrar qué haría |
 | `p12-pfx <archivo.p12> <clave>` | Convertir un certificado `.p12` en `.pfx` con la misma clave (openssl; lee también los `.p12` antiguos con `-legacy`) |
 | `greeter-sync` | Copiar tema, fuente y wallpaper a la pantalla de inicio (lo llaman `theme` y `font`) |
+
+### Diario del calendario (`~/.config/quickshell/scripts/diario.py`)
+
+Lo lanza el panel del calendario; cada orden imprime una línea JSON. `FECHA` es `AAAA-MM-DD`.
+
+| Comando | Función |
+| --- | --- |
+| `/usr/bin/python3 ~/.config/quickshell/scripts/diario.py leer FECHA` | Tareas y notas del día |
+| `… diario.py anadir-tarea FECHA RUTA TEXTO` | Añadir una tarea (crea la nota desde la plantilla si no existe) |
+| `… diario.py anadir-nota FECHA RUTA TEXTO` | Añadir una nota |
+| `… diario.py marcar FECHA VERSION LINEA RAW` | Marcar / desmarcar una tarea |
+| `… diario.py editar FECHA SECCION VERSION LINEA RAW TEXTO` | Editar un elemento (`SECCION` = `tareas` o `notas`) |
+| `… diario.py borrar FECHA SECCION VERSION LINEA RAW` | Borrar un elemento |
+| `… diario.py enviar FECHA VERSION LINEA RAW DESTINO` | Enviar una tarea pendiente de un día pasado a hoy |
 
 ## Terminal (zsh)
 

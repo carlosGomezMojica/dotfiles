@@ -35,7 +35,7 @@ PopupWindow {
     // Clic fuera: el compositor cierra el popup, sincronizamos el estado
     onVisibleChanged: {
         if (visible) {
-            card.resetMonth()
+            card.resetToday()
             card.opacity = 1
             card.y = 0
         } else {
@@ -49,6 +49,8 @@ PopupWindow {
     CalendarCard {
         id: card
         width: parent.width
+        active: root.visible
+        onCloseRequested: root.open = false
         opacity: 0
         y: root.hiddenY
 

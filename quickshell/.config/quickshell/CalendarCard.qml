@@ -8,6 +8,11 @@ Rectangle {
     readonly property date now: clock.date
     // Mes mostrado (cualquier día de ese mes); vuelve a hoy al abrir el panel
     property date shown: new Date()
+    // Día seleccionado (el de las notas); vuelve a hoy al abrir el panel
+    property date selected: new Date()
+    // El panel está visible (lo activa CalendarPanel)
+    property bool active: false
+    signal closeRequested()
 
     // Lo que queda del año (0..1) y en días
     readonly property real yearLeft: {
@@ -17,7 +22,7 @@ Rectangle {
     }
     readonly property int daysLeft: Math.ceil((new Date(now.getFullYear() + 1, 0, 1) - now) / 86400000)
 
-    // Semanas necesarias (4-6), empezando en lunes: { day, current (del mes mostrado), today }
+    // Semanas necesarias (4-6), empezando en lunes: { day, date, current (del mes mostrado), today, selected }
     readonly property var cells: {
         const y = shown.getFullYear(), m = shown.getMonth()
         const offset = (new Date(y, m, 1).getDay() + 6) % 7   // lunes = 0
@@ -28,8 +33,10 @@ Rectangle {
             const d = new Date(y, m, 1 - offset + i)
             list.push({
                 day: d.getDate(),
+                date: d,
                 current: d.getMonth() === m,
-                today: d.toDateString() === now.toDateString()
+                today: d.toDateString() === now.toDateString(),
+                selected: d.toDateString() === selected.toDateString()
             })
         }
         return list
@@ -38,6 +45,10 @@ Rectangle {
     readonly property int padding: 20
 
     function resetMonth() { shown = new Date() }
+    function resetToday() {
+        shown = new Date()
+        selected = new Date()
+    }
     function moveMonth(delta) { shown = new Date(shown.getFullYear(), shown.getMonth() + delta, 1) }
 
     // Semana ISO 8601
@@ -50,7 +61,11 @@ Rectangle {
 
     function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1) }
 
-    implicitWidth: 300
+    readonly property int colWidth: 260
+    // Separador vertical: 1 px con 20 de margen a cada lado
+    readonly property int sepSpace: 41
+
+    implicitWidth: padding * 2 + colWidth + sepSpace + colWidth
     implicitHeight: column.implicitHeight + padding * 2
     radius: 16
     color: Theme.bg
@@ -104,7 +119,7 @@ Rectangle {
         id: column
         x: root.padding
         y: root.padding
-        width: root.width - root.padding * 2
+        width: root.colWidth
         spacing: 18
 
         // Hoy
@@ -227,6 +242,15 @@ Rectangle {
                             width: 28
                             height: 28
                             radius: 14
+                            visible: dayCell.modelData.selected
+                            color: Theme.accent
+                        }
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 28
+                            height: 28
+                            radius: 14
                             visible: dayCell.modelData.today
                             color: Qt.alpha(Theme.accent, 0.08)
                             border.width: 1
@@ -236,11 +260,21 @@ Rectangle {
                         Text {
                             anchors.centerIn: parent
                             text: dayCell.modelData.day
-                            color: dayCell.modelData.today ? Theme.accent
+                            color: dayCell.modelData.selected ? Theme.bg
+                                 : dayCell.modelData.today ? Theme.accent
                                  : dayCell.modelData.current ? Theme.text
                                  : Theme.surface
                             font.family: Theme.font
                             font.pixelSize: 11
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.selected = dayCell.modelData.date
+                                if (!dayCell.modelData.current) root.shown = dayCell.modelData.date
+                            }
                         }
                     }
                 }
@@ -318,5 +352,25 @@ Rectangle {
                 }
             }
         }
+    }
+
+    // Separador entre el calendario y las notas del día
+    Rectangle {
+        x: root.padding + root.colWidth + 20
+        y: root.padding
+        width: 1
+        height: column.height
+        color: Theme.panelBorder
+    }
+
+    DayNotes {
+        x: root.padding + root.colWidth + root.sepSpace
+        y: root.padding
+        width: root.colWidth
+        height: column.height
+        selected: Qt.formatDate(root.selected, "yyyy-MM-dd")
+        today: Qt.formatDate(root.now, "yyyy-MM-dd")
+        active: root.active
+        onCloseRequested: root.closeRequested()
     }
 }

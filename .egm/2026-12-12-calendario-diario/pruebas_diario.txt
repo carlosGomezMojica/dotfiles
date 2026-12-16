@@ -1,0 +1,51 @@
+== Pruebas de diario.py sobre /tmp/claude-1000/s/128385770263/scratchpad/pruebas-diario/vault con DIARIO_HOY = 2026-12-20
+plantilla: '---\ntipo: diario\nfecha: {{date}}\n---\n# {{date:dddd D [de] MM' ...
+PASA  T1 leer nota inexistente
+PASA  T2 alta desde plantilla
+PASA  T2 título en español y minúsculas
+PASA  T3 nota tras Tareas
+PASA  T3b nota nueva con solo Notas
+PASA  T3b Tareas justo antes de Notas
+PASA  T4 marcar
+PASA  T5 editar
+PASA  T6 borrar nota
+PASA  T7 conflicto con versión vieja
+PASA  T7 tras leer de nuevo, marcar funciona
+PASA  T8 conflicto y se conserva la que queda
+PASA  T9 leer solo Tareas real (### no corta)
+PASA  T9 alta tras la sublista
+PASA  T9 borrar con su sublista; resto intacto
+PASA  T9b cerca sin cerrar
+PASA  T9d continuación separada
+PASA  T9d ## vacío cierra Tareas
+PASA  T9e bloque de código intacto
+PASA  T9c fuera de ## Tareas
+PASA  T10 día pasado
+PASA  T11 enviar crea HOY con enlace
+PASA  T12 ya enviada
+PASA  T11c copia sin enlace no cuenta
+PASA  T13b dos envíos iguales
+PASA  T11b destino distinto de hoy
+PASA  T13 fallo entre copia y marca
+PASA  T13 reintento sin duplicar
+PASA  T14 concurrencia (retraso=None)
+PASA  T14 concurrencia (retraso=1)
+PASA  T15 nota que parece tarea
+PASA  T16 CRLF y modo 600
+PASA  T17 formato 'YYYY-MM'
+PASA  T17 formato 'YYYYMD'
+PASA  T17 formato 'YY-MM-DD'
+PASA  T17 formato 'YYYY/MM/../DD'
+PASA  T17 formato 'YYYY-MM-DD HH'
+PASA  T17 formato 'YYYY-MMM-DD'
+PASA  T17 formato 'YYYY-MMMM-DD'
+PASA  T17b JSON inválido
+PASA  T18 finales mixtos conservados
+PASA  T18 sin salto final se conserva
+PASA  T19 OBSIDIAN_VAULT inválida
+PASA  T21 carpeta cambiada -> conflicto
+PASA  T22 rechaza vault-otro (commonpath)
+PASA  T22 seguro() aborta fuera de la copia
+PASA  T20 nota creada durante la espera
+== 47/47 comprobaciones pasan
+05 Diario del vault real: vacía

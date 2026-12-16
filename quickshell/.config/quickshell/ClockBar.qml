@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Wayland
 import QtQuick
 
 // Reloj pegado a la esquina inferior derecha, sin margen: espejo de PowerBar (solo redondeado
@@ -13,6 +14,11 @@ PanelWindow {
     anchors { bottom: true; right: true }
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
+
+    // Teclado "a demanda": la cápsula lo recibe al pulsarla, y así llega al popup del calendario.
+    // Fijo a propósito: cambiar el modo con el popup abierto reconfigura la capa y Hyprland
+    // cierra el popup en el acto.
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
 
     implicitWidth: expandedWidth
     implicitHeight: 29
