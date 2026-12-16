@@ -1,0 +1,492 @@
+#!/usr/bin/env bash
+# ww: utilidades de los dotfiles.
+#   ww update       trae el repositorio sin perder nada y ejecuta system/actualizar.sh
+#   ww update -n    en seco: solo hace `git fetch` y enseña qué haría
+#   ww help | -h    esta ayuda
+# Todo va dentro de main() y la última línea es `main "$@"; exit`: el merge puede reemplazar
+# este mismo script mientras se ejecuta y bash no debe leer nada más del archivo.
+set -euo pipefail
+
+# Estado global para el trap de salida y para cruzar rutas
+tmp=""
+refpriv=""
+CHOQUES=()
+tema_dir="theme/.config/theme"
+
+err() { printf 'ww: %s\n' "$*" >&2; }
+die() { err "$*"; exit 1; }
+step() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
+warn() { printf '\033[1;33mww: %s\033[0m\n' "$*" >&2; }
+
+# shellcheck disable=SC2329  # se invoca desde el trap de salida
+limpiar() {
+    [[ -z $tmp ]] || rm -rf -- "$tmp"
+    # Ref privada del fetch: nunca debe quedar una refs/ww/* tras salir
+    [[ -z $refpriv ]] || git update-ref -d "$refpriv" 2>/dev/null || true
+}
+
+ayuda() {
+    cat <<'EOF'
+Uso: ww <orden>
+
+  update       Trae el repositorio de dotfiles por fast-forward y actualiza el sistema.
+               Antes guarda una copia de lo no subido en ~/.local/state/ww/<fecha>/ y
+               un snapshot de /home con snapper. Nunca hace stash, reset, clean,
+               checkout, rebase ni push.
+  update -n    En seco: solo hace `git fetch` y enseña qué haría.
+  help, -h     Esta ayuda.
+EOF
+}
+
+main() {
+    case "${1:-}" in
+        "" | -h | help) [[ $# -le 1 ]] || die "'$1' no admite argumentos"; ayuda ;;
+        update) shift; actualizar "$@" ;;
+        *) die "orden desconocida: $1 (prueba 'ww help')" ;;
+    esac
+}
+
+# Para si hay un merge, cherry-pick, revert o rebase a medias
+comprobar_operaciones() {
+    local n ruta
+    for n in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply sequencer; do
+        ruta="$(git rev-parse --git-path "$n")" || die "git rev-parse --git-path falló"
+        [[ ! -e $ruta ]] || die "hay una operación de git a medias ($n): termínala o abórtala antes"
+    done
+}
+
+# Devuelve 0 si $1 es ancestro de $2 y 1 si no; cualquier otro código es un error
+es_ancestro() {
+    local rc=0
+    git merge-base --is-ancestor "$1" "$2" || rc=$?
+    [[ $rc -le 1 ]] || die "git merge-base falló (código $rc)"
+    return "$rc"
+}
+
+actualizar() {
+    local seco=no
+    case $# in
+        0) ;;
+        1) [[ $1 == -n ]] || die "opción desconocida: $1 (solo se acepta -n)"; seco=yes ;;
+        *) die "demasiados argumentos (solo se acepta -n)" ;;
+    esac
+    [[ $EUID -ne 0 ]] || die "ejecútalo como usuario, no con sudo"
+
+    # Un clon de prueba opera sobre sí mismo: la raíz sale del propio script
+    local script dir repo
+    script="$(readlink -f "$0")" || die "no puedo resolver la ruta del script"
+    dir="$(dirname "$script")"
+    repo="$(git -C "$dir" rev-parse --show-toplevel)" || die "el script no está dentro de un repositorio git"
+    cd "$repo"
+
+    # ---- Comprobaciones previas ----
+    local rama
+    rama="$(git symbolic-ref --short -q HEAD)" || die "HEAD está suelto: cambia a una rama antes de actualizar"
+
+    local nombre_remoto rama_remota
+    nombre_remoto="$(git config --get "branch.$rama.remote")" || die "la rama '$rama' no tiene upstream"
+    rama_remota="$(git config --get "branch.$rama.merge")" || die "la rama '$rama' no tiene upstream"
+    [[ $nombre_remoto != . ]] || die "el upstream de '$rama' es una rama local: no se puede traer con fetch"
+    local ref_up="$nombre_remoto/${rama_remota#refs/heads/}"
+
+    comprobar_operaciones
+
+    # Copias por fecha y bloqueo: en el estado del usuario. Registro y marca del tema: dentro de
+    # .git (ruta absoluta), así cada clon tiene los suyos
+    local base="${XDG_STATE_HOME:-$HOME/.local/state}/ww" gitww
+    gitww="$(git rev-parse --path-format=absolute --git-path ww)" || die "no puedo resolver la ruta .git/ww"
+
+    if [[ $seco == yes ]]; then
+        # Con -n ni se bloquea ni se crea nada
+        [[ ! -e $gitww/avance ]] || warn "hay un avance interrumpido en $gitww/avance: 'ww update' lo completaría"
+    else
+        # Bloqueo exclusivo en el descriptor 9: lo hereda actualizar.sh a través del exec
+        command -v flock >/dev/null || die "falta 'flock' (util-linux)"
+        mkdir -p -- "$base" || die "no puedo crear $base"
+        exec 9>"$base/bloqueo" || die "no puedo abrir el bloqueo $base/bloqueo"
+        flock -n 9 || die "ya hay otro 'ww update' en marcha"
+        # Un avance interrumpido se completa antes de nada
+        completar_registro "$gitww" || die "no pude completar el avance anterior: lo conservo en $gitww/avance"
+    fi
+
+    # ---- Fetch ----
+    # Con la ref explícita: un fetch general no falla si la rama remota ya no existe
+    step "git fetch $nombre_remoto $rama_remota"
+    # A una ref privada y única: FETCH_HEAD lo comparte cualquier otro git fetch del repo
+    refpriv="refs/ww/fetch-$$"
+    trap limpiar EXIT
+    git fetch --no-tags "$nombre_remoto" "+$rama_remota:$refpriv" || die "git fetch ha fallado: no se cambia nada"
+
+    # SHA fijos hasta el final: nada depende de lo que se mueva después
+    local local_sha remoto_sha
+    local_sha="$(git rev-parse --verify "HEAD^{commit}")" || die "no puedo resolver HEAD"
+    remoto_sha="$(git rev-parse --verify "$refpriv^{commit}")" || die "no puedo resolver la ref descargada"
+    git update-ref -d "$refpriv" || die "no puedo borrar la ref temporal $refpriv"
+    refpriv=""
+
+    local estado
+    if es_ancestro "$remoto_sha" "$local_sha"; then
+        if [[ $remoto_sha == "$local_sha" ]]; then estado=aldia; else estado=adelante; fi
+    elif es_ancestro "$local_sha" "$remoto_sha"; then
+        estado=avance
+    else
+        err "la rama '$rama' y '$ref_up' han divergido: no se hace nada."
+        echo "Solo en local:" >&2
+        git log --oneline "$remoto_sha..$local_sha" >&2
+        echo "Solo en el remoto:" >&2
+        git log --oneline "$local_sha..$remoto_sha" >&2
+        exit 1
+    fi
+
+    # Directorio de trabajo temporal (listas y selección local)
+    tmp="$(mktemp -d)" || die "no puedo crear un directorio temporal"
+
+    case $estado in
+        aldia) echo "La rama '$rama' está al día con $ref_up." ;;
+        adelante) echo "La rama '$rama' va por delante de $ref_up: no hay nada que traer." ;;
+        avance)
+            echo "Llegan estos commits ($ref_up):"
+            git log --oneline "$local_sha..$remoto_sha"
+            echo
+            git diff --stat --no-renames "$local_sha" "$remoto_sha"
+            ;;
+    esac
+
+    local theme_cambia=no
+
+    if [[ $estado == avance ]]; then
+        comprobar_choques "$local_sha" "$remoto_sha"
+
+        comprobar_recursos "$local_sha" "$remoto_sha"
+
+        local rc=0
+        git diff --quiet "$local_sha" "$remoto_sha" -- theme/ || rc=$?
+        case $rc in
+            0) ;;
+            1) theme_cambia=yes ;;
+            *) die "git diff falló (código $rc)" ;;
+        esac
+    fi
+
+    # ---- Qué se copiaría ----
+    local cambios sin_subir
+    cambios="$(git status --porcelain --untracked-files=all)"
+    sin_subir="$(git rev-list --count "$remoto_sha..$rama")"
+    local necesita_copia=no
+    [[ -z $cambios && $sin_subir -eq 0 ]] || necesita_copia=yes
+
+    if [[ $seco == yes ]]; then
+        step "En seco"
+        if [[ $necesita_copia == yes ]]; then
+            echo "Se guardaría una copia en $base/<fecha>/:"
+            [[ $sin_subir -eq 0 ]] || echo "  commits.bundle: $sin_subir commits sin subir"
+            if [[ -n $cambios ]]; then
+                echo "  archivos.tar.gz, indice.patch (si hay algo preparado) y estado.txt:"
+                printf '%s\n' "$cambios" | sed 's/^/    /'
+            fi
+        else
+            echo "No hay nada que copiar (sin cambios locales ni commits sin subir)."
+        fi
+        echo "Se crearía un snapshot de /home con snapper (sudo snapper -c home create)."
+        [[ $estado != avance ]] || echo "Se avanzaría '$rama' por fast-forward hasta $remoto_sha."
+        [[ $theme_cambia == no ]] || echo "El avance toca theme/: quedaría un tema pendiente para actualizar.sh."
+        warn "-n usa el system/actualizar.sh actual, no el que llegaría con el avance."
+        if [[ -x $repo/system/actualizar.sh ]]; then
+            "$repo/system/actualizar.sh" -n
+        else
+            warn "no hay system/actualizar.sh ejecutable en el repo actual"
+        fi
+        exit
+    fi
+
+    # ---- Copia ----
+    if [[ $necesita_copia == yes ]]; then
+        copiar "$base" "$local_sha" "$remoto_sha" "$rama" "$sin_subir"
+    fi
+
+    # ---- Snapshot de /home ----
+    step "Snapshot de /home"
+    sudo snapper -c home create -c number -d "antes de ww update" \
+        || die "no se pudo crear el snapshot de /home: no se hace ni merge ni actualización"
+
+    # sudo pudo esperar mucho: nada puede haber cambiado desde las comprobaciones
+    local rama_ahora cabeza_ahora
+    rama_ahora="$(git symbolic-ref --short -q HEAD)" || die "HEAD ya no está en una rama: no se hace ni merge ni actualización"
+    [[ $rama_ahora == "$rama" ]] || die "la rama actual cambió ('$rama' → '$rama_ahora'): no se hace ni merge ni actualización"
+    cabeza_ahora="$(git rev-parse --verify "HEAD^{commit}")" || die "no puedo resolver HEAD"
+    [[ $cabeza_ahora == "$local_sha" ]] || die "HEAD cambió mientras esperaba (sudo): no se hace ni merge ni actualización"
+    comprobar_operaciones
+    if [[ $estado == avance ]]; then
+        # También el árbol: durante la espera pudo borrarse, elegirse o crearse algo
+        comprobar_choques "$local_sha" "$remoto_sha"
+        comprobar_recursos "$local_sha" "$remoto_sha"
+        local cambios_ahora
+        cambios_ahora="$(git status --porcelain --untracked-files=all)" || die "git status falló tras esperar (sudo): no se hace ni merge ni actualización"
+        [[ $cambios_ahora == "$cambios" ]] \
+            || die "el árbol de trabajo cambió mientras esperaba (sudo): la copia ya no lo refleja; no se hace ni merge ni actualización"
+    fi
+
+    # ---- Registro y merge ----
+    if [[ $estado == avance ]]; then
+        crear_registro "$gitww" "$remoto_sha" "$theme_cambia" "$rama"
+
+        step "Merge (solo fast-forward)"
+        if ! git merge --ff-only --no-autostash --no-overwrite-ignore "$remoto_sha"; then
+            # Puede que git haya avanzado HEAD y muriera después: se mira antes de afirmar nada
+            local cabeza
+            cabeza="$(git rev-parse --verify "HEAD^{commit}")" || cabeza=""
+            if [[ $cabeza == "$remoto_sha" ]]; then
+                completar_registro "$gitww" \
+                    || err "tampoco pude completar el registro: lo conservo en $gitww/avance"
+                die "el avance sí ocurrió, pero git terminó con error. No se actualiza el sistema: repite 'ww update'."
+            fi
+            # El avance no ocurrió: el registro se borra y no queda tema pendiente
+            completar_registro "$gitww" \
+                || err "no pude borrar el registro: lo conservo en $gitww/avance"
+            die "git rechazó el merge: no se ha cambiado nada. No se actualiza el sistema."
+        fi
+
+        # Manda este equipo en la selección de tema, wallpaper y fuente
+        completar_registro "$gitww" || die "no pude completar el avance: lo conservo en $gitww/avance; repite 'ww update'"
+    fi
+
+    # ---- Actualización del sistema ----
+    [[ -x $repo/system/actualizar.sh ]] || die "no hay system/actualizar.sh ejecutable en $repo"
+    rm -rf -- "$tmp"
+    tmp=""
+    exec "$repo/system/actualizar.sh"
+}
+
+# Para si el remoto quita la paleta o el wallpaper activos ($1 = HEAD, $2 = remoto)
+comprobar_recursos() {
+    local local_sha="$1" remoto_sha="$2" repo="$PWD" actual fondo abs real rel
+    actual="$(cat "$tema_dir/current" 2>/dev/null || true)"
+    fondo="$(cat "$tema_dir/wallpaper" 2>/dev/null || true)"
+    if [[ -n $actual && "$(git cat-file -t "$remoto_sha:$tema_dir/palettes/$actual.json" 2>/dev/null)" != blob ]]; then
+        die "el remoto no contiene la paleta activa '$actual' como archivo: no se trae nada"
+    fi
+    if [[ -n $fondo ]]; then
+        # Ruta absoluta tal cual, o relativa a wallpapers/; solo cuenta si cae dentro del repo
+        if [[ $fondo == /* ]]; then abs="$fondo"; else abs="$repo/$tema_dir/wallpapers/$fondo"; fi
+        if real="$(realpath -e -- "$abs" 2>/dev/null)" && [[ $real == "$repo"/* ]]; then
+            rel="${real#"$repo"/}"
+            if git cat-file -e "$local_sha:$rel" 2>/dev/null \
+                && [[ "$(git cat-file -t "$remoto_sha:$rel" 2>/dev/null)" != blob ]]; then
+                die "el remoto elimina el wallpaper activo '$rel' o lo sustituye por algo que no es un archivo: no se trae nada"
+            fi
+        fi
+    fi
+}
+
+# Rellena CHOQUES con las rutas de $1 (lista NUL) que son iguales a, contienen a, o están
+# contenidas en alguna ruta de $2 (lista NUL). Es el caso `a` contra `a/b`
+cruzar() {
+    CHOQUES=()
+    local llegan=() locales=()
+    mapfile -d '' -t llegan <"$1"
+    mapfile -d '' -t locales <"$2"
+    [[ ${#llegan[@]} -gt 0 && ${#locales[@]} -gt 0 ]] || return 0
+
+    local -A loc=() dirs=()
+    local p d a
+    for p in "${locales[@]}"; do
+        loc["$p"]=1
+        d="$p"
+        while [[ $d == */* ]]; do
+            d="${d%/*}"
+            dirs["$d"]=1
+        done
+    done
+    for p in "${llegan[@]}"; do
+        if [[ -n ${loc["$p"]+x} || -n ${dirs["$p"]+x} ]]; then
+            CHOQUES+=("$p")
+            continue
+        fi
+        a="$p"
+        while [[ $a == */* ]]; do
+            a="${a%/*}"
+            if [[ -n ${loc["$a"]+x} ]]; then
+                CHOQUES+=("$p (dentro de '$a')")
+                break
+            fi
+        done
+    done
+}
+
+# Para si lo que llega choca con archivos locales (modificados, preparados, sin seguimiento,
+# borrados o ignorados). No cambia nada
+comprobar_choques() {
+    local local_sha="$1" remoto_sha="$2" msg hay=no
+    # Refresca los datos de stat del índice para evitar falsos choques
+    git update-index -q --refresh || true
+
+    # Lo que el avance añade o modifica
+    git diff --name-only --no-renames --diff-filter=d -z "$local_sha" "$remoto_sha" >"$tmp/llegan"
+
+    if ! msg="$(git read-tree -n -m -u "$local_sha" "$remoto_sha" 2>&1)"; then
+        hay=yes
+        err "lo que llega choca con tus archivos locales:"
+        printf '%s\n' "$msg" >&2
+        # Todas las rutas que cambian en el avance (también las eliminadas) y tienen
+        # cambios en el índice, en el árbol de trabajo o son nuevas
+        git diff --name-only --no-renames -z "$local_sha" "$remoto_sha" >"$tmp/llegan_todas"
+        {
+            git diff --cached --name-only --no-renames -z &&
+                git diff --name-only --no-renames -z &&
+                git ls-files -o --exclude-standard -z
+        } >"$tmp/locales"
+        cruzar "$tmp/llegan_todas" "$tmp/locales"
+        if [[ ${#CHOQUES[@]} -gt 0 ]]; then
+            err "rutas en choque:"
+            printf '  %s\n' "${CHOQUES[@]}" >&2
+        fi
+    fi
+
+    # read-tree da 0 y git recrea en silencio un archivo borrado en local sin preparar si el
+    # remoto lo modifica. Si ambos lados lo borran, no llega en "llegan": no es choque
+    git diff --name-only --no-renames --diff-filter=D -z >"$tmp/borrados"
+    cruzar "$tmp/llegan" "$tmp/borrados"
+    if [[ ${#CHOQUES[@]} -gt 0 ]]; then
+        hay=yes
+        err "lo que llega modifica archivos que has borrado en local (sin preparar):"
+        printf '  %s\n' "${CHOQUES[@]}" >&2
+    fi
+
+    # read-tree no ve los ignorados: se cruzan a mano
+    git ls-files -o -i --exclude-standard -z >"$tmp/ignorados"
+    cruzar "$tmp/llegan" "$tmp/ignorados"
+    if [[ ${#CHOQUES[@]} -gt 0 ]]; then
+        hay=yes
+        err "lo que llega choca con archivos ignorados que perderías:"
+        printf '  %s\n' "${CHOQUES[@]}" >&2
+    fi
+
+    [[ $hay == no ]] || exit 1
+}
+
+# Guarda commits sin subir, archivos modificados y nuevos, el índice y el estado de git.
+# Cualquier fallo para antes del merge
+copiar() {
+    local base="$1" local_sha="$2" remoto_sha="$3" rama="$4" sin_subir="$5"
+    local dest umask_previa
+    umask_previa="$(umask)"
+    umask 077
+    dest="$base/$(date +%Y-%m-%d_%H%M%S)"
+    step "Copia de seguridad en $dest"
+    mkdir -p -- "$base"
+    mkdir -- "$dest" || die "ya existe $dest: espera un segundo y repite"
+
+    if [[ $sin_subir -gt 0 ]]; then
+        git bundle create "$dest/commits.bundle" "$remoto_sha..$rama" || die "no pude crear commits.bundle"
+        git bundle verify "$dest/commits.bundle" || die "commits.bundle no se verifica"
+    fi
+
+    # Modificados respecto a HEAD (los que existen) y nuevos sin seguimiento; los ignorados
+    # (.env, claves) no se copian: el merge nunca los toca
+    local lista="$tmp/copia.lista"
+    {
+        git diff --name-only --no-renames --diff-filter=d -z HEAD &&
+            git ls-files -o --exclude-standard -z
+    } >"$lista" || die "no pude listar los archivos a copiar"
+    if [[ -s $lista ]]; then
+        tar -C "$PWD" --null --verbatim-files-from -T "$lista" -czf "$dest/archivos.tar.gz" \
+            || die "no pude crear archivos.tar.gz"
+    fi
+
+    git diff --cached --binary --full-index >"$dest/indice.patch" || die "no pude guardar indice.patch"
+    [[ -s $dest/indice.patch ]] || rm -f -- "$dest/indice.patch"
+
+    {
+        echo "HEAD: $local_sha" &&
+            echo "rama: $rama" &&
+            echo &&
+            git status --short --untracked-files=all
+    } >"$dest/estado.txt" || die "no pude guardar estado.txt"
+
+    umask "$umask_previa"
+    echo "Copia guardada en: $dest"
+}
+
+# Guarda en $1/avance (dentro de .git/ww) el SHA que se va a traer, si toca theme/ ($3), la rama
+# ($4) y los bytes de la selección local. Se prepara en un temporal junto a él y se renombra:
+# nunca queda a medias
+crear_registro() {
+    local gitww="$1" remoto_sha="$2" theme_cambia="$3" rama="$4" t f
+    mkdir -p -- "$gitww" || die "no puedo crear $gitww"
+    t="$(mktemp -d "$gitww/.avance.XXXXXX")" || die "no puedo crear el registro del avance"
+    {
+        printf '%s\n' "$remoto_sha" >"$t/remoto" &&
+            printf '%s\n' "$theme_cambia" >"$t/theme" &&
+            printf '%s\n' "$rama" >"$t/rama"
+    } || { rm -rf -- "$t"; die "no pude guardar el registro del avance"; }
+    for f in current wallpaper font; do
+        [[ ! -e $tema_dir/$f ]] || cp -p -- "$tema_dir/$f" "$t/$f" \
+            || { rm -rf -- "$t"; die "no pude guardar $tema_dir/$f en el registro del avance"; }
+    done
+    mv -T -- "$t" "$gitww/avance" || { rm -rf -- "$t"; die "no pude guardar el registro del avance"; }
+}
+
+# Completa el registro de un avance: se llama justo después del merge y al iniciar ww.
+# Se llama con `||`, así que `set -e` no vale aquí: cada orden se comprueba a mano.
+# - Valida el registro (remoto, theme yes/no y rama) antes de tocar nada.
+# - Si la rama actual no es la registrada, para y lo conserva.
+# - Si HEAD no contiene el SHA registrado, el avance no ocurrió: borra el registro y nada más.
+# - Si lo contiene, repone cada archivo de selección solo si su contenido es el de `remoto`
+#   (no pisa un cambio posterior del usuario), deja el tema pendiente si el avance tocaba
+#   theme/ y borra el registro. Devuelve 1 si algo falla, conservándolo
+completar_registro() {
+    local gitww="$1" reg="$1/avance" sha theme rama_reg rama_act f rc destino cand
+    [[ -d $reg ]] || return 0
+    sha="$(cat -- "$reg/remoto")" || return 1
+    [[ -n $sha ]] || return 1
+    theme="$(cat -- "$reg/theme")" || return 1
+    [[ $theme == yes || $theme == no ]] || { err "registro dañado: 'theme' no vale yes ni no"; return 1; }
+    rama_reg="$(cat -- "$reg/rama")" || return 1
+    [[ -n $rama_reg ]] || return 1
+
+    rama_act="$(git symbolic-ref --short -q HEAD)" || return 1
+    if [[ $rama_act != "$rama_reg" ]]; then
+        err "el avance interrumpido era de la rama '$rama_reg' y estás en '$rama_act': vuelve a '$rama_reg' y repite 'ww update' (el registro se conserva)"
+        return 1
+    fi
+
+    rc=0
+    git merge-base --is-ancestor "$sha" HEAD || rc=$?
+    case $rc in
+        0) ;;
+        1) rm -rf -- "$reg" || return 1; return 0 ;;
+        *) return 1 ;;
+    esac
+
+    for f in current wallpaper font; do
+        [[ -e $reg/$f ]] || continue
+        destino="$PWD/$tema_dir/$f"
+        cand="$(mktemp "$PWD/$tema_dir/.$f.XXXXXX")" || return 1
+        if git cat-file -e "$sha:$tema_dir/$f" 2>/dev/null; then
+            git show "$sha:$tema_dir/$f" >"$cand" || { rm -f -- "$cand"; return 1; }
+            # Si el destino no existe, o ya no es el de remoto, es cambio del usuario: no se pisa
+            if [[ ! -e $destino ]]; then rm -f -- "$cand"; continue; fi
+            rc=0; cmp -s -- "$cand" "$destino" || rc=$?
+            if [[ $rc -gt 1 ]]; then rm -f -- "$cand"; return 1; fi
+            if [[ $rc -eq 1 ]]; then rm -f -- "$cand"; continue; fi
+            # Es el de remoto: si ya es el registrado, no hay nada que reponer
+            rc=0; cmp -s -- "$reg/$f" "$destino" || rc=$?
+            if [[ $rc -gt 1 ]]; then rm -f -- "$cand"; return 1; fi
+            if [[ $rc -eq 0 ]]; then rm -f -- "$cand"; continue; fi
+        else
+            # El remoto lo elimina: se repone solo si el merge lo quitó
+            if [[ -e $destino ]]; then rm -f -- "$cand"; continue; fi
+        fi
+        if ! cp -p -- "$reg/$f" "$cand" || ! mv -f -- "$cand" "$destino"; then
+            rm -f -- "$cand"
+            return 1
+        fi
+        echo "Repuesto: $f (manda este equipo)"
+    done
+
+    if [[ $theme == yes ]]; then
+        : >"$gitww/tema-pendiente" || return 1
+    fi
+    rm -rf -- "$reg" || return 1
+}
+main "$@"; exit

@@ -112,6 +112,8 @@ La cápsula de abajo a la izquierda (símbolo de apagado) muestra al pasar el ra
 | `gitSyncBranch -u` | Además avanzar (solo fast-forward) las ramas locales que vayan por detrás; las divergentes no se tocan |
 | `gitSyncBranch -n` | En seco: mostrar qué haría |
 | `p12-pfx <archivo.p12> <clave>` | Convertir un certificado `.p12` en `.pfx` con la misma clave (openssl; lee también los `.p12` antiguos con `-legacy`) |
+| `ww update` | Traer el repositorio por fast-forward y ejecutar `system/actualizar.sh` (stow, `yay -Syu`, paquetes que falten, tema si cambió). Antes guarda una copia de lo no subido en `~/.local/state/ww/<fecha>/` y un snapshot de `/home` |
+| `ww update -n` | En seco: solo `git fetch`; muestra qué llegaría, qué se copiaría y qué haría `actualizar.sh` |
 | `greeter-sync` | Copiar tema, fuente y wallpaper a la pantalla de inicio (lo llaman `theme` y `font`) |
 
 ### Diario del calendario (`~/.config/quickshell/scripts/diario.py`)
@@ -257,6 +259,7 @@ Las imágenes y los bloques ` ```mermaid ` se dibujan dentro del buffer (kitty),
 | Comando | Función |
 | --- | --- |
 | `./install.sh` | Instalar todo en un Arch nuevo (paquetes, stow, servicios, snapshots, tema, greetd); re-ejecutable |
+| `system/actualizar.sh [-n]` | Actualizar el sistema con lo que trae el repo (lo llama `ww update`; `-n` en seco) |
 | `system/limine-snapshots.sh` | Preparar los snapshots en el menú de Limine (lo llama `install.sh`) |
 | `snapper -c root list` | Ver los snapshots de `/` (snap-pac crea un `pre`/`post` en cada pacman o yay) |
 | `snapper -c root status A..B` / `sudo snapper -c root undochange A..B` | Ver / deshacer los cambios entre dos snapshots |

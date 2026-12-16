@@ -162,6 +162,22 @@ git clone <repo> ~/dotfiles && cd ~/dotfiles
 
 Al terminar, reinicia. Si `theme` o `font` avisaron (fuera de Hyprland no pueden recargarlo), ejecútalos de nuevo ya dentro de la sesión.
 
+## Actualizar
+
+```sh
+ww update -n    # en seco: solo git fetch, enseña qué haría
+ww update       # trae el repo y actualiza el sistema
+```
+
+`ww update` avanza el repositorio solo por fast-forward y luego ejecuta `system/actualizar.sh` (enlaces de stow, `yay -Syu`, paquetes que falten de las listas y, si el repo cambió `theme/`, el tema). Si algo no se puede traer sin riesgo (divergencia, choque con archivos tuyos, operación de git a medias), para y lo dice, sin actualizar nada. Antes del merge crea un snapshot de `/home` (snapper, config `home`) y guarda en `~/.local/state/ww/<fecha>/` los commits sin subir (`commits.bundle`), los archivos modificados y nuevos (`archivos.tar.gz`), lo preparado en el índice (`indice.patch`) y el estado (`estado.txt`). Esas copias no se borran solas. Un avance interrumpido deja un registro en `.git/ww/avance/` que el siguiente `ww update` completa.
+
+Recuperar una copia:
+
+```sh
+mkdir /tmp/recuperado && tar -xzf ~/.local/state/ww/<fecha>/archivos.tar.gz -C /tmp/recuperado
+git fetch ~/.local/state/ww/<fecha>/commits.bundle <rama>:recuperado
+```
+
 ## Copias de seguridad (snapshots)
 
 - Cada transacción de pacman o yay (actualizar, instalar, quitar) crea con **snap-pac** un par de snapshots de `/`: `pre` (antes) y `post` (después). `/home` no entra ahí: tiene sus snapshots horarios de snapper. Los antiguos se borran solos (`snapper-cleanup`, máximo 50).
