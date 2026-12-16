@@ -206,10 +206,22 @@ FocusScope {
             const k = Mpd.playlists.indexOf(cur.selName)
             if (k >= 0) i = k
         }
+        // `addTo`: el destino es la lista elegida por nombre (la fila 0 es «Nueva lista…»); si
+        // desapareció, vuelve a «Nueva lista…» y se avisa, nunca queda otra lista elegida
+        if (cur.type === "addTo" && cur.selName) {
+            const k = Mpd.playlists.indexOf(cur.selName)
+            if (k >= 0) i = k + 1
+            else {
+                i = 0
+                cur.selName = ""
+                Mpd.setNotice("La lista ya no existe", true)
+            }
+        }
         i = Math.max(0, Math.min(Math.max(0, n - 1), i))
         cur.selected = i
         if (list.selected !== i) list.selected = i
         if (cur.type === "playlists") cur.selName = Mpd.playlists[i] ?? ""
+        if (cur.type === "addTo") cur.selName = i > 0 ? (Mpd.playlists[i - 1] ?? "") : ""
     }
 
     // Mensaje que sustituye al contenido de la pantalla
@@ -259,10 +271,11 @@ FocusScope {
     Connections {
         target: Mpd
         function onPlaylistChanged() {
+            root.fillExpected()
             root.completeActions()
             root.checkGone()
         }
-        function onFinished(id, ok) { root.operationDone(id, ok) }
+        function onFinished(id, ok, code) { root.operationDone(id, ok, code) }
     }
 
     // La lista de esta pantalla ya no existe: volver a `playlists` (no si una operación nuestra
@@ -284,11 +297,12 @@ FocusScope {
         return true
     }
 
-    function operationDone(id, ok) {
+    function operationDone(id, ok, code) {
         if (id !== opId) return
         const kind = opKind
         const entryUid = opEntry
         opId = -1
+        if (code === 12 && active && cur.uid === entryUid) conflict(kind)
         if (ok && active && cur.uid === entryUid) {
             switch (kind) {
             case "play": if (type !== "playing") push(makeEntry("playing")); break
@@ -300,6 +314,36 @@ FocusScope {
             }
         }
         checkGone()
+    }
+
+    // La lista cambió por fuera desde que se leyó (código 12): el contenido esperado de la
+    // entrada ya no vale. Se vuelve a la pantalla de la lista para elegir de nuevo sobre el
+    // contenido actual; al renombrar se queda en el nombre, con el texto, hasta que llegue la
+    // siguiente lectura
+    function conflict(kind) {
+        const name = listNameOf(cur)
+        switch (kind) {
+        case "delete": popTo("playlists"); break
+        case "remove": pop(); if (name !== "") Mpd.refreshPlaylist(name); break
+        case "rename":
+            // También la entrada `actions` de debajo: sin contenido hasta la lectura nueva
+            stack = stack.map(e => (e.listName === name && e.expected !== undefined && e.source !== "playlist")
+                ? Object.assign({}, e, { expected: null }) : e)
+            Mpd.refreshPlaylist(name)
+            break
+        }
+    }
+
+    // Rellena `expected` (null) de las entradas de la lista abierta cuando esta ya está leída.
+    // Tras un conflicto la lista pasa antes por `loading` (Mpd.refreshPlaylist), así que lo que
+    // llega es siempre la lectura nueva
+    function fillExpected() {
+        const pl = Mpd.playlist
+        if (pl.state !== "ready") return
+        if (!stack.some(e => e.listName === pl.name && e.expected === null)) return
+        const files = pl.tracks.map(t => t.file)
+        stack = stack.map(e => (e.listName === pl.name && e.expected === null)
+            ? Object.assign({}, e, { expected: files }) : e)
     }
 
     // Tras renombrar o borrar: de vuelta en `playlists`, sin entradas con el nombre viejo
@@ -316,7 +360,11 @@ FocusScope {
 
     function playIndex(i) {
         if (type === "tracks") startOp(Mpd.playAlbum(cur.album, i), "play")
-        else if (type === "playlist") startOp(Mpd.playPlaylist(i), "play")
+        else if (type === "playlist") {
+            // Solo si la lista publicada es la de la pantalla (otra vista pudo abrir otra)
+            if (Mpd.playlist.name !== cur.name || Mpd.playlist.state !== "ready") return
+            startOp(Mpd.playPlaylist(i), "play")
+        }
     }
 
     function currentAlbum() { return Mpd.albums[flow.currentIndex] ?? null }
@@ -360,16 +408,16 @@ FocusScope {
         switch (type) {
         case "albums": {
             const a = currentAlbum()
-            if (a) push(makeEntry("addTo", { files: a.tracks.map(t => t.file), label: a.album }))
+            if (a) push(makeEntry("addTo", { files: a.tracks.map(t => t.file), label: a.album, selName: "" }))
             break
         }
         case "tracks": {
             const t = cur.album.tracks[list.selected]
-            if (t) push(makeEntry("addTo", { files: [t.file], label: t.title }))
+            if (t) push(makeEntry("addTo", { files: [t.file], label: t.title, selName: "" }))
             break
         }
         case "playing":
-            if (Mpd.active) push(makeEntry("addTo", { files: [Mpd.current.file], label: Mpd.current.title }))
+            if (Mpd.active) push(makeEntry("addTo", { files: [Mpd.current.file], label: Mpd.current.title, selName: "" }))
             break
         case "playlists": {
             const name = Mpd.playlists[list.selected]
@@ -396,7 +444,13 @@ FocusScope {
 
     function runAction() {
         const e = cur
-        if (!actionsReady(e)) return
+        if (!actionsReady(e)) {
+            if (Mpd.playlist.name === e.listName && Mpd.playlist.state === "error") {
+                Mpd.setNotice("No se pudo leer la lista", true)
+                Mpd.openPlaylist(e.listName)
+            } else Mpd.setNotice("La lista aún se está leyendo", true)
+            return
+        }
         const item = actionItems(e)[list.selected]
         if (!item) return
         switch (item.id) {
@@ -413,13 +467,22 @@ FocusScope {
             push(makeEntry("name", { mode: "create", files: e.files, text: "" }))
             return
         }
-        const name = Mpd.playlists[list.selected - 1]
-        if (name !== undefined) startOp(Mpd.addToPlaylist(name, e.files), "add")
+        // Por nombre, no por posición: otro cliente puede haber creado o borrado listas
+        const name = e.selName ?? ""
+        if (name !== "" && Mpd.playlists.indexOf(name) >= 0) startOp(Mpd.addToPlaylist(name, e.files), "add")
     }
 
     function submitName() {
         if (type !== "name" || fresh()) return
         const e = cur
+        if (e.mode === "rename" && e.expected === null) {
+            // Sin contenido esperado tras un conflicto: avisar y, si la relectura falló, repetirla
+            if (Mpd.playlist.name === e.listName && Mpd.playlist.state === "error") {
+                Mpd.setNotice("No se pudo leer la lista", true)
+                Mpd.openPlaylist(e.listName)
+            } else Mpd.setNotice("La lista aún se está leyendo", true)
+            return
+        }
         if (e.mode === "create") startOp(Mpd.createPlaylist(nameText, e.files), "create")
         else startOp(Mpd.renamePlaylist(e.listName, nameText, e.expected), "rename")
     }
@@ -628,6 +691,7 @@ FocusScope {
                     onSelectedChanged: {
                         if (root.cur.selected !== selected) root.cur.selected = selected
                         if (root.cur.type === "playlists") root.cur.selName = Mpd.playlists[selected] ?? ""
+                        if (root.cur.type === "addTo") root.cur.selName = selected > 0 ? (Mpd.playlists[selected - 1] ?? "") : ""
                     }
                 }
 

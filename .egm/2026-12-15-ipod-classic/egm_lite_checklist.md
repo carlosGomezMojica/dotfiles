@@ -91,7 +91,13 @@ Estados: `[ ]` pendiente, `[x]` hecho y comprobado, `[⚠️ UNVERIFIED]` contra
 
 ## Correcciones de la ronda 2 del diff
 
-- [ ] Las cuatro de `triage_diff_review_r2.md`, con sus casos en `pruebas_eventos.sh`.
+- [x] Las cuatro de `triage_diff_review_r2.md`, con sus casos en `pruebas_eventos.sh` (30 fallos con el código del commit `2a5ce65`; después 175 y 165 pasan, 0 fallan).
+
+El `diff.patch` de las rondas 3 y 4 contiene solo lo posterior al commit `2a5ce65` (lo anterior ya se revisó en las rondas 1 y 2). Las baterías están en esta carpeta, no en el diff. Las pruebas manuales que faltan son del usuario y no bloquean la revisión.
+
+## Correcciones de la ronda 3 del diff
+
+- [x] La de `triage_diff_review_r3.md`, con sus dos casos (185 y 165 pasan, 0 fallan).
 
 ## Pruebas del usuario
 

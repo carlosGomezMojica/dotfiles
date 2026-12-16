@@ -56,8 +56,8 @@ Singleton {
     // Plazo de seguridad de cada operación (el script lleva el suyo de 5 s por orden de mpc)
     property int opTimeout: 30000
 
-    // Termina una operación (id, ok)
-    signal finished(int id, bool ok)
+    // Termina una operación: id, si sirvió y el código de salida del script (12 = la lista cambió)
+    signal finished(int id, bool ok, int code)
 
     function attachViewer(item) {
         viewer = item
@@ -364,6 +364,13 @@ Singleton {
 
     function openPlaylist(name) { readPlaylist(name) }
 
+    // Vuelve a leer la lista abierta descartando lo que había: con `loading` nadie la republica
+    // (parseLibrary) ni la toma por la lectura nueva hasta que esta llegue
+    function refreshPlaylist(name) {
+        playlist = { name: name, state: "loading", tracks: [] }
+        readPlaylist(name)
+    }
+
     function closePlaylist() {
         wantedName = ""
         trackPending = false
@@ -495,7 +502,7 @@ Singleton {
         const text = noticeFor(code, output, info)
         if (text !== "") setNotice(text, code !== 0)
         if (info.kind !== "reproducir") storedTimer.restart()
-        finished(id, ok)
+        finished(id, ok, code)
     }
 
     function noticeFor(code, output, info) {

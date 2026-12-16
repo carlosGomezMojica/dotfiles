@@ -14,7 +14,7 @@ ShellRoot {
     Item { id: vb }
     Connections {
         target: Mpd
-        function onFinished(id, ok) { console.log("FINISHED", id, ok) }
+        function onFinished(id, ok, code) { console.log("FINISHED", id, ok, code) }
     }
     property var keymap: ({ up: Qt.Key_Up, down: Qt.Key_Down, left: Qt.Key_Left, right: Qt.Key_Right,
         enter: Qt.Key_Return, esc: Qt.Key_Escape, space: Qt.Key_Space, a: Qt.Key_A, p: Qt.Key_P,
