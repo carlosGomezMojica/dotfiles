@@ -8,5 +8,6 @@
 - `.zshrc` pone `~/.local/bin` en el `PATH`.
 - `EDITOR`/`VISUAL` = `nvim` (git lo usa para commits, mensajes de tag de `git flow finish` y rebase; sin ellos busca `vi`, que no está instalado).
 - Alias: `cat` → `bat --paging=never` (con `BAT_THEME=ansi`, que usa los 16 colores de kitty y sigue al tema), `ls` → `lsd`, `n` → `nvim`, `lg` → `lazygit`, `claude` → `~/.local/bin/claude` (el shim de mise va antes en el PATH y buscaría claude en la versión de node del proyecto). Los alias de herramientas no instaladas no se definen.
+- El alias `codex` apunta a `~/.local/bin/codex` para usar Node 24 de mise en cualquier proyecto.
 - `zoxide init zsh` (`z`, `zi` con fzf) y `mise activate zsh` (versiones por proyecto con `mise.toml`).
 - Plugin `extract` de oh-my-zsh sin oh-my-zsh: `zsh-extract-git` (AUR) en `/usr/share/zsh/plugins/zsh-extract` (su `_extract` va al `fpath` antes de `compinit`).

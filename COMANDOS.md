@@ -135,6 +135,7 @@ Lo lanza el panel del calendario; cada orden imprime una línea JSON. `FECHA` es
 | `n` | Neovim |
 | `lg` | lazygit |
 | `claude` | Claude Code de node 24 en todas partes (script en `~/.local/bin`, también lo usa nvim), aunque el proyecto fije otra versión de node |
+| `codex` | Abre Codex con Node 24 de mise y conserva la versión de Node del proyecto para sus comandos |
 | `git flow init -d` | Preparar git-flow en el repo con los nombres por defecto (`main`/`develop`, `feature/`, `release/`, `hotfix/`) |
 | `git flow feature start\|finish <nombre>` | Abrir una rama de funcionalidad desde `develop` / fusionarla en `develop` |
 | `git flow release start\|finish <versión>` | Preparar una versión desde `develop` / fusionarla en `main` y `develop` con etiqueta |

@@ -46,9 +46,9 @@ command -v lsd >/dev/null && alias ls='lsd'
 
 if command -v mise >/dev/null; then
     eval "$(mise activate zsh)"
-    # Claude Code siempre el de node 24 (script en ~/.local/bin); alias porque el shim de mise
-    # va antes en el PATH y buscaría claude en la versión de node del proyecto
+    # Los alias evitan que mise busque ambos comandos en el Node del proyecto.
     alias claude=~/.local/bin/claude
+    alias codex=~/.local/bin/codex
 fi
 # Organización Full-colombia en GitHub (gh clona por SSH: git_protocol = ssh en github.com).
 # `fc` no se usa como prefijo solo porque es un builtin de zsh (editar el historial).

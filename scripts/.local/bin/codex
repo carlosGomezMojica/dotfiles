@@ -1,0 +1,12 @@
+#!/bin/sh
+# Ejecuta codex con Node 24 de mise sin cambiar el PATH del proyecto.
+dir=$(mise where node@24 2>/dev/null) || {
+    echo "codex: falta Node 24 en mise (mise install node@24)" >&2
+    exit 127
+}
+bin="$dir/bin/codex"
+[ -x "$bin" ] || {
+    echo "codex: falta Codex en Node 24 (mise exec node@24 -- npm i -g @openai/codex)" >&2
+    exit 127
+}
+exec "$dir/bin/node" "$bin" "$@"
