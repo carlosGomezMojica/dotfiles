@@ -191,7 +191,7 @@ sudo limine-snapper-restore                 # restaurar un snapshot entero (tamb
 ```
 
 - `~/.local/bin` debe estar en el `PATH` para usar `theme` y los demás scripts (`.zshrc` lo añade).
-- Fuentes usadas: JetBrainsMono, CaskaydiaCove y FiraCode **Nerd Font** (incluidas en `packages.txt`).
+- Fuentes usadas: JetBrainsMono, CaskaydiaCove y FiraCode **Nerd Font** (incluidas en `packages.txt`) y las de Microsoft (Arial, Times New Roman, Verdana, Georgia…: `ttf-ms-fonts`, de AUR, en `aur.txt`).
 - Quickshell lo arranca Hyprland al iniciar (`uwsm app -- quickshell`).
 - Quickshell es el servidor de notificaciones: `install.sh` enmascara dunst; si hay otro (mako…), desactívalo igual.
 

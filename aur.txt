@@ -3,6 +3,7 @@ herdr-bin
 limine-mkinitcpio-hook
 limine-snapper-sync
 localsend-bin
+ttf-ms-fonts
 yay-bin
 zen-browser-bin
 zsh-extract-git
