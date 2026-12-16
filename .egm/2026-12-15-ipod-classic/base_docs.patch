@@ -1,0 +1,67 @@
+diff --git a/COMANDOS.md b/COMANDOS.md
+index ba1535d..69f838d 100644
+--- a/COMANDOS.md
++++ b/COMANDOS.md
+@@ -79,6 +79,7 @@ La cápsula de abajo a la izquierda (símbolo de apagado) muestra al pasar el ra
+ | Reproductor MPD: canciones | `↑↓`, `Ctrl+N` / `Ctrl+T`; `Enter` reproduce; `Esc` o `←` vuelve |
+ | Reproductor MPD: reproduciendo | `Espacio` pausa; `←→` canción anterior / siguiente |
+ | Red (contraseña) | `Enter` conecta, `Esc` cancela |
++| Calendario | Clic en un día lo selecciona; `Enter` añade o guarda la tarea / nota; `Esc` cancela la edición, vacía el campo o, vacío, cierra el panel |
+ 
+ ### Comandos IPC (`qs ipc call <destino> <función>`)
+ 
+@@ -110,8 +111,24 @@ La cápsula de abajo a la izquierda (símbolo de apagado) muestra al pasar el ra
+ | `gitSyncBranch -u` | Además avanzar (solo fast-forward) las ramas locales que vayan por detrás; las divergentes no se tocan |
+ | `gitSyncBranch -n` | En seco: mostrar qué haría |
+ | `p12-pfx <archivo.p12> <clave>` | Convertir un certificado `.p12` en `.pfx` con la misma clave (openssl; lee también los `.p12` antiguos con `-legacy`) |
++| `ww update` | Traer el repositorio por fast-forward y ejecutar `system/actualizar.sh` (stow, `yay -Syu`, paquetes que falten, tema si cambió). Antes guarda una copia de lo no subido en `~/.local/state/ww/<fecha>/` y un snapshot de `/home` |
++| `ww update -n` | En seco: solo `git fetch`; muestra qué llegaría, qué se copiaría y qué haría `actualizar.sh` |
+ | `greeter-sync` | Copiar tema, fuente y wallpaper a la pantalla de inicio (lo llaman `theme` y `font`) |
+ 
++### Diario del calendario (`~/.config/quickshell/scripts/diario.py`)
++
++Lo lanza el panel del calendario; cada orden imprime una línea JSON. `FECHA` es `AAAA-MM-DD`.
++
++| Comando | Función |
++| --- | --- |
++| `/usr/bin/python3 ~/.config/quickshell/scripts/diario.py leer FECHA` | Tareas y notas del día |
++| `… diario.py anadir-tarea FECHA RUTA TEXTO` | Añadir una tarea (crea la nota desde la plantilla si no existe) |
++| `… diario.py anadir-nota FECHA RUTA TEXTO` | Añadir una nota |
++| `… diario.py marcar FECHA VERSION LINEA RAW` | Marcar / desmarcar una tarea |
++| `… diario.py editar FECHA SECCION VERSION LINEA RAW TEXTO` | Editar un elemento (`SECCION` = `tareas` o `notas`) |
++| `… diario.py borrar FECHA SECCION VERSION LINEA RAW` | Borrar un elemento |
++| `… diario.py enviar FECHA VERSION LINEA RAW DESTINO` | Enviar una tarea pendiente de un día pasado a hoy |
++
+ ## Terminal (zsh)
+ 
+ | Comando | Función |
+@@ -119,6 +136,7 @@ La cápsula de abajo a la izquierda (símbolo de apagado) muestra al pasar el ra
+ | `n` | Neovim |
+ | `lg` | lazygit |
+ | `claude` | Claude Code de node 24 en todas partes (script en `~/.local/bin`, también lo usa nvim), aunque el proyecto fije otra versión de node |
++| `codex` | Abre Codex con Node 24 de mise y conserva la versión de Node del proyecto para sus comandos |
+ | `git flow init -d` | Preparar git-flow en el repo con los nombres por defecto (`main`/`develop`, `feature/`, `release/`, `hotfix/`) |
+ | `git flow feature start\|finish <nombre>` | Abrir una rama de funcionalidad desde `develop` / fusionarla en `develop` |
+ | `git flow release start\|finish <versión>` | Preparar una versión desde `develop` / fusionarla en `main` y `develop` con etiqueta |
+@@ -240,6 +258,7 @@ Las imágenes y los bloques ` ```mermaid ` se dibujan dentro del buffer (kitty),
+ | Comando | Función |
+ | --- | --- |
+ | `./install.sh` | Instalar todo en un Arch nuevo (paquetes, stow, servicios, snapshots, tema, greetd); re-ejecutable |
++| `system/actualizar.sh [-n]` | Actualizar el sistema con lo que trae el repo (lo llama `ww update`; `-n` en seco) |
+ | `system/limine-snapshots.sh` | Preparar los snapshots en el menú de Limine (lo llama `install.sh`) |
+ | `snapper -c root list` | Ver los snapshots de `/` (snap-pac crea un `pre`/`post` en cada pacman o yay) |
+ | `snapper -c root status A..B` / `sudo snapper -c root undochange A..B` | Ver / deshacer los cambios entre dos snapshots |
+diff --git a/quickshell/CLAUDE.md b/quickshell/CLAUDE.md
+index 4efe83d..b4d0480 100644
+--- a/quickshell/CLAUDE.md
++++ b/quickshell/CLAUDE.md
+@@ -56,6 +56,9 @@ caliente; ver la habilidad `validar-cambios`).
+ 
+ - Energía: `PowerBar.qml`, cápsula pegada a la esquina inferior izquierda sin margen (solo redondeada arriba a la derecha con `topRightRadius`; la `pill` sobresale 1 px por la izquierda y por abajo para que no se vea el borde contra la pantalla), con el mismo patrón que `NetworkBar` (hotspot + `pill`). La capa va anclada a todo el borde inferior (transparente, `mask` en el hotspot) con `exclusiveZone: 8` para que las ventanas no queden debajo de la cápsula colapsada: una capa anclada a una esquina no puede reservar espacio; si cambia `gaps_out` o el alto de la cápsula, recalcularlo. Colapsada muestra solo el símbolo de apagado (`Theme.muted`); al pasar el ratón se expande con bloquear (`loginctl lock-session`), cerrar sesión (el mismo comando que `SUPER + SHIFT + M`), suspender, hibernar, reiniciar y apagar (`systemctl`), y a la derecha el nombre de la acción bajo el ratón (ancho fijo, el de `¿CERRAR SESIÓN?`, para que la cápsula no cambie de tamaño). El hotspot tapa los botones: `indexAt(x)` reparte el hover y el clic. Todas salvo bloquear piden un segundo clic en 3 s (icono, borde y texto en `Theme.error`); al salir el ratón se desarma. Hibernar necesita una swap en disco y `resume` (hoy solo hay zram): si `systemctl hibernate` falla manda una notificación.
+ - Reloj: `ClockBar.qml`, cápsula pegada a la esquina inferior derecha, espejo de `PowerBar` (mismo alto, solo `topLeftRadius`, la `pill` sobresale 1 px por la derecha y por abajo). Va con `ExclusionMode.Ignore`: el hueco de abajo ya lo reserva `PowerBar` en todo el borde y reservarlo aquí lo sumaría. Colapsada muestra `HH:mm`; al pasar el ratón (o con el calendario abierto) se expande con la fecha corta (`ddd d MMM`) y la hora. Clic → `CalendarPanel` con `above: true` (se abre por encima, alineado a la derecha) con `CalendarCard`: día de la semana y fecha, mes navegable empezando en lunes, y lo que queda del año en un `DotRing` con días restantes y semana ISO.
++  - `ClockBar` tiene teclado `OnDemand` fijo (lo recibe al pulsarla; sin él Hyprland no se lo da al popup, como `IndicatorBar`) para escribir en el panel. Día seleccionado: un clic en una celda lo selecciona (`CalendarCard.selected`); el título del mes navegable no lo cambia y `resetToday()` lo devuelve a hoy al abrir el panel.
++  - Columna "04 DÍA": `DayNotes.qml` es la vista (tareas y notas del día seleccionado; Enter añade o guarda, Esc cancela la edición, vacía el campo o, vacío, cierra el panel) y `Diary.qml` los datos. `Diary` guarda una instantánea (`date`, `path`, `version`, `exists`, `tasks`, `notes`) y manda la `version` en cada escritura (versión estricta): si la nota cambió, `diario.py` devuelve `conflict` y se relee. Se refresca con un sondeo de 5 s (cubre crear, borrar o reemplazar la nota) más un `FileView`; solo hay una escritura a la vez (`busy`) y cada proceso tiene un plazo de 10 s. `command` es configurable (por defecto `/usr/bin/python3 <shellDir>/scripts/diario.py`).
++  - `scripts/diario.py` (solo biblioteca estándar; cada orden imprime una línea JSON `{"ok": …}` o `{"ok": false, "error": …, "conflict": …}`): órdenes `leer`, `anadir-tarea`, `anadir-nota`, `marcar`, `editar`, `borrar` y `enviar` (argumentos en el docstring). Lee y escribe `<vault>/05 Diario/AAAA-MM-DD.md` (la carpeta sale de la config del vault); la nota se crea desde la plantilla del vault solo al añadir algo, y las tareas (`- [ ]`) y notas (`- `) van al final de las secciones `## Tareas` y `## Notas`. Los días pasados son de solo lectura y una tarea pendiente se envía a hoy: queda `- [>]` en el día de origen y en el de hoy con el enlace de procedencia `([[AAAA-MM-DD]])`. Todo ocurre bajo un `flock` sobre el directorio raíz del vault. El vault se resuelve como `nvim/.config/nvim/lua/config/vault.lua` (`$OBSIDIAN_VAULT`, `~/Documentos/notas`, primer directorio con `.obsidian/` en documentos), salvo que una `OBSIDIAN_VAULT` definida pero inválida es un error y no se sigue buscando; si se define, debe estar en el entorno de la sesión para que la hereden Quickshell y nvim. El formato del nombre de la nota solo admite YYYY/MM/DD. Variables solo para pruebas: `DIARIO_HOY=AAAA-MM-DD`, `DIARIO_FALLAR_TRAS_COPIAR`, `DIARIO_RETRASO_ESCRIBIR` y `DIARIO_RETRASO_LEER` (segundos).
+ 
+ ## Ventanas a pantalla completa
+ 

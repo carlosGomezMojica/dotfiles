@@ -1,7 +1,8 @@
 import QtQuick
 
 // Tarjeta del panel multimedia (al pulsar la cápsula de indicadores): pestañas MPRIS
-// (lo que suene en cualquier app) y MPD (biblioteca local, MpdView); debajo, volumen y brillo
+// (lo que suene en cualquier app) y MPD (iPod con cover flow y listas, MpdView); debajo, volumen y
+// brillo. 360 px de ancho (320 útiles; el cuerpo del iPod mide 288)
 Rectangle {
     id: root
 
@@ -23,7 +24,7 @@ Rectangle {
     // Teclas reenviadas desde la cápsula: solo las usa la pestaña MPD
     function handleKey(event) { return tab === "mpd" && mpdView.handleKey(event) }
 
-    implicitWidth: 320
+    implicitWidth: 360
     implicitHeight: column.implicitHeight + padding * 2
     radius: 16
     color: Theme.bg

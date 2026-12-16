@@ -75,9 +75,10 @@ La cápsula de abajo a la izquierda (símbolo de apagado) muestra al pasar el ra
 | --- | --- |
 | Lanzador | `↑↓`, `Ctrl+T` (abajo), `Ctrl+N` (arriba), `Ctrl+J/K`; `Enter`/`Tab` abre; `Esc` cierra. Escribe `/font` para cambiar la fuente |
 | Selector de tema | `←→`, `Ctrl+H` / `Ctrl+S`, rueda o clic; `Enter` aplica; `Esc` cierra |
-| Reproductor MPD: álbumes | `←→`, `Ctrl+H` / `Ctrl+S`, rueda; `Enter` abre el álbum |
-| Reproductor MPD: canciones | `↑↓`, `Ctrl+N` / `Ctrl+T`; `Enter` reproduce; `Esc` o `←` vuelve |
-| Reproductor MPD: reproduciendo | `Espacio` pausa; `←→` canción anterior / siguiente |
+| Reproductor MPD: menú y listas | `↑↓`, `Ctrl+N` / `Ctrl+T` mueven; `→`, `Ctrl+S` o `Enter` entran; `←`, `Ctrl+H` o `Esc` vuelven (MENU); `A` acciones (renombrar o borrar una lista, quitar canción o álbum de ella) |
+| Reproductor MPD: cover flow | `←→`, `Ctrl+H` / `Ctrl+S` o rueda; `Enter` o `↓` abre las canciones del álbum; `A` o clic derecho: añadir el álbum a una lista |
+| Reproductor MPD: reproduciendo | `Espacio` pausa; `←→` canción anterior / siguiente; la rueda del ratón o el anillo ajustan el volumen un 2 %; `P` abre «Reproduciendo» desde cualquier pantalla; `A` o clic derecho en la carátula o el texto: añadir a una lista |
+| Reproductor MPD: acciones y nombre | `A` o mantener el centro / clic derecho abren las acciones; en «Nombre» se escribe, `Enter` guarda y `Esc` cancela; en «Confirmar» está seleccionado Cancelar |
 | Red (contraseña) | `Enter` conecta, `Esc` cancela |
 
 ### Comandos IPC (`qs ipc call <destino> <función>`)

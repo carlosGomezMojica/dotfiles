@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Intermediario de pruebas: ejecuta el mpc real e inyecta lo que haría otro cliente.
+# Se controla por variables de entorno o, para procesos ya lanzados (Quickshell), por el archivo
+# $SHIM_CTL, que se lee en cada llamada (líneas VAR=valor):
+#   HOOK_SUB=<orden> HOOK_WHEN=before|after HOOK_CMD='...'   una sola vez (marca HOOK_FLAG)
+#   FAIL_SUB=<orden>     esa orden falla sin ejecutarse
+#   RETRASO_SUB=<orden> RETRASO=<segundos>   esa orden tarda antes de ejecutarse
+real=${MPC_REAL:-/usr/bin/mpc}
+if [ -n "${SHIM_CTL-}" ] && [ -f "$SHIM_CTL" ]; then
+    # shellcheck disable=SC1090
+    source "$SHIM_CTL"
+fi
+sub=""
+skip=0
+for a in "$@"; do
+    if [ "$skip" = 1 ]; then skip=0; continue; fi
+    case "$a" in -f) skip=1 ;; -*) ;; *) sub="$a"; break ;; esac
+done
+hook() {
+    if [ -n "${HOOK_SUB-}" ] && [ "$sub" = "$HOOK_SUB" ] && [ "${HOOK_WHEN-}" = "$1" ] && [ ! -e "${HOOK_FLAG-/nonexistent}" ]; then
+        : >"$HOOK_FLAG"
+        bash -c "$HOOK_CMD" </dev/null >/dev/null 2>&1
+    fi
+}
+hook before
+if [ -n "${RETRASO_SUB-}" ] && [ "$sub" = "$RETRASO_SUB" ]; then sleep "${RETRASO:-1}"; fi
+if [ -n "${FAIL_SUB-}" ] && [ "$sub" = "$FAIL_SUB" ]; then exit 1; fi
+"$real" "$@"
+rc=$?
+hook after
+exit $rc

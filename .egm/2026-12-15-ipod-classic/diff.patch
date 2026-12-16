@@ -1,0 +1,2701 @@
+diff --git a/COMANDOS.md b/COMANDOS.md
+index 69f838d..0e1b951 100644
+--- a/COMANDOS.md
++++ b/COMANDOS.md
+@@ -75,9 +75,10 @@ La cápsula de abajo a la izquierda (símbolo de apagado) muestra al pasar el ra
+ | --- | --- |
+ | Lanzador | `↑↓`, `Ctrl+T` (abajo), `Ctrl+N` (arriba), `Ctrl+J/K`; `Enter`/`Tab` abre; `Esc` cierra. Escribe `/font` para cambiar la fuente |
+ | Selector de tema | `←→`, `Ctrl+H` / `Ctrl+S`, rueda o clic; `Enter` aplica; `Esc` cierra |
+-| Reproductor MPD: álbumes | `←→`, `Ctrl+H` / `Ctrl+S`, rueda; `Enter` abre el álbum |
+-| Reproductor MPD: canciones | `↑↓`, `Ctrl+N` / `Ctrl+T`; `Enter` reproduce; `Esc` o `←` vuelve |
+-| Reproductor MPD: reproduciendo | `Espacio` pausa; `←→` canción anterior / siguiente |
++| Reproductor MPD: menú y listas | `↑↓`, `Ctrl+N` / `Ctrl+T` mueven; `→`, `Ctrl+S` o `Enter` entran; `←`, `Ctrl+H` o `Esc` vuelven (MENU); `A` acciones (renombrar o borrar una lista, quitar canción o álbum de ella) |
++| Reproductor MPD: cover flow | `←→`, `Ctrl+H` / `Ctrl+S` o rueda; `Enter` o `↓` abre las canciones del álbum; `A` o clic derecho: añadir el álbum a una lista |
++| Reproductor MPD: reproduciendo | `Espacio` pausa; `←→` canción anterior / siguiente; la rueda del ratón o el anillo ajustan el volumen un 2 %; `P` abre «Reproduciendo» desde cualquier pantalla; `A` o clic derecho en la carátula o el texto: añadir a una lista |
++| Reproductor MPD: acciones y nombre | `A` o mantener el centro / clic derecho abren las acciones; en «Nombre» se escribe, `Enter` guarda y `Esc` cancela; en «Confirmar» está seleccionado Cancelar |
+ | Red (contraseña) | `Enter` conecta, `Esc` cancela |
+ | Calendario | Clic en un día lo selecciona; `Enter` añade o guarda la tarea / nota; `Esc` cancela la edición, vacía el campo o, vacío, cierra el panel |
+ 
+diff --git b/quickshell/.config/quickshell/CoverFlow.qml b/quickshell/.config/quickshell/CoverFlow.qml
+new file mode 100644
+index 0000000..6067f6b
+--- /dev/null
++++ b/quickshell/.config/quickshell/CoverFlow.qml
+@@ -0,0 +1,196 @@
++import QtQuick
++
++// Cover flow del iPod: álbumes en un PathView (como ThemePicker) con reflejo y, debajo,
++// álbum y artista de la carátula central. No atiende la rueda ni el teclado: lo hace MpdView
++// con `step()`. `model`: [{ album, artist, cover, tracks }] (los álbumes de Mpd.albums).
++// Alto total: carátula + reflejo + 4 de margen + 6 de separación + 38 de texto (178 con 100/30).
++Item {
++    id: root
++
++    property var model: []
++    property int coverSize: 100
++    property int reflection: 30
++    property alias currentIndex: flow.currentIndex
++
++    readonly property int infoHeight: 38
++
++    signal activated(int index)   // clic en la carátula central
++    signal held(int index)        // clic derecho en cualquiera (antes la centra)
++
++    implicitHeight: flow.height + 6 + infoHeight
++
++    // Álbum elegido por el usuario (su `key`): cuando el modelo se recarga (aviso de la base de
++    // datos, fin del escaneo de carátulas) PathView vuelve al primero y aquí se recupera
++    property string currentKey: ""
++
++    function remember() { currentKey = model[flow.currentIndex]?.key ?? "" }
++
++    function restore() {
++        const i = model.findIndex(a => a.key === currentKey)
++        if (i >= 0 && i !== flow.currentIndex) flow.currentIndex = i
++    }
++
++    function setKey(key) { currentKey = key; restore() }
++
++    onModelChanged: Qt.callLater(restore)
++
++    function step(delta) {
++        for (let i = 0; i < Math.abs(delta); i++) {
++            if (delta > 0) flow.incrementCurrentIndex()
++            else flow.decrementCurrentIndex()
++        }
++        remember()
++    }
++
++    PathView {
++        id: flow
++
++        readonly property real cx: width / 2
++        readonly property real cy: root.coverSize / 2 + 4
++        readonly property real gap: root.coverSize * 0.62
++        readonly property real shift: root.coverSize * 0.16
++        // Número impar: tantas a la izquierda como a la derecha
++        readonly property int slots: Math.max(1, Math.min(7, count % 2 ? count : count - 1))
++
++        width: parent.width
++        height: root.coverSize + root.reflection + 4
++        clip: true
++        model: root.model
++        pathItemCount: slots
++        preferredHighlightBegin: 0.5
++        preferredHighlightEnd: 0.5
++        highlightRangeMode: PathView.StrictlyEnforceRange
++        highlightMoveDuration: 240
++        snapMode: PathView.SnapOneItem
++        interactive: false
++
++        // Apiladas a los lados (giradas hacia el centro), la central de frente
++        path: Path {
++            startX: flow.cx - flow.gap - (flow.slots / 2 - 1) * flow.shift
++            startY: flow.cy
++            PathAttribute { name: "angle"; value: -60 }
++            PathAttribute { name: "depth"; value: 0 }
++            PathAttribute { name: "size"; value: 0.82 }
++
++            PathLine { x: flow.cx - flow.gap; y: flow.cy }
++            PathPercent { value: 0.5 - 1 / flow.slots }
++            PathAttribute { name: "angle"; value: -60 }
++            PathAttribute { name: "depth"; value: 50 }
++            PathAttribute { name: "size"; value: 0.82 }
++
++            PathLine { x: flow.cx; y: flow.cy }
++            PathPercent { value: 0.5 }
++            PathAttribute { name: "angle"; value: 0 }
++            PathAttribute { name: "depth"; value: 100 }
++            PathAttribute { name: "size"; value: 1 }
++
++            PathLine { x: flow.cx + flow.gap; y: flow.cy }
++            PathPercent { value: 0.5 + 1 / flow.slots }
++            PathAttribute { name: "angle"; value: 60 }
++            PathAttribute { name: "depth"; value: 50 }
++            PathAttribute { name: "size"; value: 0.82 }
++
++            PathLine { x: flow.cx + flow.gap + (flow.slots / 2 - 1) * flow.shift; y: flow.cy }
++            PathAttribute { name: "angle"; value: 60 }
++            PathAttribute { name: "depth"; value: 0 }
++            PathAttribute { name: "size"; value: 0.82 }
++        }
++
++        delegate: Item {
++            id: card
++            required property var modelData
++            required property int index
++
++            width: root.coverSize
++            height: root.coverSize
++            z: PathView.depth ?? 0
++            scale: PathView.size ?? 1
++            // Giro y escala desde el borde inferior: todas apoyan en la misma línea
++            transformOrigin: Item.Bottom
++
++            transform: Rotation {
++                origin.x: card.width / 2
++                origin.y: card.height
++                axis { x: 0; y: 1; z: 0 }
++                angle: card.PathView.angle ?? 0
++            }
++
++            CoverArt {
++                anchors.fill: parent
++                radius: 6
++                source: card.modelData.cover ?? ""
++            }
++
++            // Reflejo
++            Item {
++                y: card.height
++                width: card.width
++                height: root.reflection
++                clip: true
++
++                CoverArt {
++                    width: card.width
++                    height: card.height
++                    radius: 6
++                    source: card.modelData.cover ?? ""
++                    transform: Scale { origin.y: card.height / 2; yScale: -1 }
++                }
++
++                Rectangle {
++                    anchors.fill: parent
++                    gradient: Gradient {
++                        GradientStop { position: 0; color: Qt.alpha(Theme.bg, 0.5) }
++                        GradientStop { position: 0.8; color: Theme.bg }
++                    }
++                }
++            }
++
++            TapHandler {
++                onTapped: {
++                    if (card.PathView.isCurrentItem) root.activated(card.index)
++                    else { flow.currentIndex = card.index; root.remember() }
++                }
++            }
++            TapHandler {
++                acceptedButtons: Qt.RightButton
++                onTapped: {
++                    flow.currentIndex = card.index
++                    root.remember()
++                    root.held(card.index)
++                }
++            }
++        }
++    }
++
++    // Álbum y artista de la carátula central
++    Column {
++        anchors.top: flow.bottom
++        anchors.topMargin: 6
++        width: parent.width
++        height: root.infoHeight
++        spacing: 3
++
++        readonly property var current: root.model[flow.currentIndex] ?? null
++
++        Text {
++            width: parent.width
++            horizontalAlignment: Text.AlignHCenter
++            text: parent.current?.album ?? ""
++            color: Theme.text
++            font.family: Theme.font
++            font.pixelSize: 13
++            font.bold: true
++            elide: Text.ElideRight
++        }
++
++        Text {
++            width: parent.width
++            horizontalAlignment: Text.AlignHCenter
++            text: parent.current?.artist ?? ""
++            color: Theme.muted
++            font.family: Theme.font
++            font.pixelSize: 10
++            elide: Text.ElideRight
++        }
++    }
++}
+diff --git b/quickshell/.config/quickshell/IpodList.qml b/quickshell/.config/quickshell/IpodList.qml
+new file mode 100644
+index 0000000..fd39a19
+--- /dev/null
++++ b/quickshell/.config/quickshell/IpodList.qml
+@@ -0,0 +1,119 @@
++import QtQuick
++
++// Lista de filas del iPod (menú, canciones, listas, acciones). Solo pinta y avisa:
++// la rueda del ratón y el teclado los atiende MpdView, que mueve la selección con `step()`.
++// `model`: [{ text, detail, icon, dim, playing, arrow }] (todos opcionales salvo `text`).
++// `selected` es de la vista y se asigna sin enlazarlo: un clic también la cambia.
++Item {
++    id: root
++
++    property var model: []
++    property int selected: 0
++    // Texto centrado cuando no hay filas
++    property string emptyText: ""
++
++    readonly property int rowHeight: 24
++    readonly property int count: model.length
++
++    signal activated(int index)
++    signal held(int index)   // clic derecho
++
++    // Mueve la selección sin dar la vuelta
++    function step(delta) {
++        if (count === 0) return
++        selected = Math.max(0, Math.min(count - 1, selected + delta))
++    }
++
++    function show(index) { if (index >= 0 && index < count) list.positionViewAtIndex(index, ListView.Contain) }
++
++    onSelectedChanged: show(selected)
++    onModelChanged: Qt.callLater(() => root.show(root.selected))
++
++    ListView {
++        id: list
++        anchors.fill: parent
++        clip: true
++        boundsBehavior: Flickable.StopAtBounds
++        interactive: false
++        model: root.model
++
++        delegate: Rectangle {
++            id: row
++            required property var modelData
++            required property int index
++            readonly property bool current: index === root.selected
++            readonly property color ink: current ? Theme.bg
++                : modelData.playing ? Theme.aqua
++                : modelData.dim ? Theme.muted
++                : Theme.text
++
++            width: list.width
++            height: root.rowHeight
++            color: current ? Theme.accent : "transparent"
++
++            TapHandler {
++                onTapped: { root.selected = row.index; root.activated(row.index) }
++            }
++            TapHandler {
++                acceptedButtons: Qt.RightButton
++                onTapped: { root.selected = row.index; root.held(row.index) }
++            }
++
++            CenteredText {
++                id: icon
++                x: 8
++                visible: (row.modelData.icon ?? "") !== ""
++                text: row.modelData.icon ?? ""
++                color: row.ink
++                font.family: Theme.font
++                font.pixelSize: 12
++            }
++
++            CenteredText {
++                id: arrow
++                anchors.right: parent.right
++                anchors.rightMargin: 8
++                visible: row.modelData.arrow ?? false
++                text: String.fromCodePoint(0xF0142)   // nf-md-chevron_right
++                color: row.ink
++                font.family: Theme.font
++                font.pixelSize: 12
++            }
++
++            CenteredText {
++                id: detail
++                anchors.right: arrow.visible ? arrow.left : parent.right
++                anchors.rightMargin: arrow.visible ? 4 : 8
++                text: row.modelData.detail ?? ""
++                color: row.ink
++                opacity: row.current ? 1 : 0.7
++                font.family: Theme.font
++                font.pixelSize: 10
++            }
++
++            CenteredText {
++                anchors.left: icon.visible ? icon.right : parent.left
++                anchors.leftMargin: icon.visible ? 6 : 8
++                anchors.right: detail.text !== "" ? detail.left : (arrow.visible ? arrow.left : parent.right)
++                anchors.rightMargin: 8
++                text: row.modelData.text
++                color: row.ink
++                font.family: Theme.font
++                font.pixelSize: 12
++                elide: Text.ElideRight
++            }
++        }
++    }
++
++    Text {
++        anchors.centerIn: parent
++        width: parent.width - 24
++        visible: root.count === 0 && root.emptyText !== ""
++        text: root.emptyText
++        color: Theme.muted
++        font.family: Theme.font
++        font.pixelSize: 10
++        horizontalAlignment: Text.AlignHCenter
++        wrapMode: Text.WordWrap
++    }
++}
+diff --git b/quickshell/.config/quickshell/IpodWheel.qml b/quickshell/.config/quickshell/IpodWheel.qml
+new file mode 100644
+index 0000000..e0efd88
+--- /dev/null
++++ b/quickshell/.config/quickshell/IpodWheel.qml
+@@ -0,0 +1,200 @@
++import QtQuick
++
++// Rueda del iPod: solo dibuja y traduce gestos en señales; no conoce MPD.
++//  - Anillo: al arrastrar emite `step(±1)` cada 20° (horario = siguiente). Un toque sin arrastrar
++//    pulsa el botón del cuadrante: arriba MENU, izquierda anterior, derecha siguiente, abajo
++//    reproducir/pausa. En cuanto el puntero se aparta 8° del punto inicial deja de ser un
++//    toque, aunque después vuelva.
++//  - Centro: `center()`; mantenido 500 ms, `centerHeld()` (y no `center()`).
++Item {
++    id: root
++
++    signal step(int delta)
++    signal menu()
++    signal previous()
++    signal next()
++    signal playPause()
++    signal center()
++    signal centerHeld()
++
++    readonly property real ringRadius: width / 2
++    readonly property real centerRadius: 31
++    // Grados de arrastre por paso y de tolerancia para considerarlo un toque
++    readonly property real stepAngle: 20
++    readonly property real tapTolerance: 8
++
++    // Cuadrante bajo el puntero: 0 ninguno, 1 menú, 2 anterior, 3 siguiente, 4 reproducir
++    property int hoverZone: 0
++
++    implicitWidth: 170
++    implicitHeight: 170
++
++    // --- Gesto (funciones aparte para poder probarlas sin ratón) ---
++    property real startAngle: 0
++    property real lastAngle: 0
++    property bool hasLast: false
++    property real accumulated: 0
++    property bool moved: false
++    property real downX: 0
++    property real downY: 0
++
++    function distance(x, y) { return Math.hypot(x - width / 2, y - height / 2) }
++    function angleOf(x, y) { return Math.atan2(y - height / 2, x - width / 2) * 180 / Math.PI }
++    // Diferencia de ángulos normalizada a ±180°
++    function delta(a, b) {
++        let d = a - b
++        while (d > 180) d -= 360
++        while (d < -180) d += 360
++        return d
++    }
++
++    // 1 arriba, 2 izquierda, 3 derecha, 4 abajo
++    function zoneAt(x, y) {
++        const dx = x - width / 2, dy = y - height / 2
++        if (Math.abs(dy) > Math.abs(dx)) return dy < 0 ? 1 : 4
++        return dx < 0 ? 2 : 3
++    }
++
++    function down(x, y) {
++        downX = x
++        downY = y
++        startAngle = angleOf(x, y)
++        lastAngle = startAngle
++        hasLast = true
++        accumulated = 0
++        moved = false
++    }
++
++    function move(x, y) {
++        // Dentro del centro el ángulo salta: no se acumula y la referencia se vuelve a tomar
++        if (distance(x, y) < centerRadius) { hasLast = false; return }
++        const a = angleOf(x, y)
++        if (!hasLast) { lastAngle = a; hasLast = true; return }
++        accumulated += delta(a, lastAngle)
++        lastAngle = a
++        if (Math.abs(delta(a, startAngle)) > tapTolerance) moved = true
++        while (accumulated >= stepAngle) { accumulated -= stepAngle; step(1) }
++        while (accumulated <= -stepAngle) { accumulated += stepAngle; step(-1) }
++    }
++
++    function up() {
++        if (moved) return
++        switch (zoneAt(downX, downY)) {
++        case 1: menu(); break
++        case 2: previous(); break
++        case 3: next(); break
++        case 4: playPause(); break
++        }
++    }
++
++    // Anillo
++    Rectangle {
++        anchors.fill: parent
++        radius: width / 2
++        color: Theme.surface
++    }
++
++    // Símbolos de los cuatro botones
++    component Symbol: Item {
++        id: symbol
++        property string glyph
++        property int zone
++        property bool label: false
++        readonly property bool hovered: root.hoverZone === zone
++
++        width: 44
++        height: 24
++
++        CenteredText {
++            anchors.horizontalCenter: parent.horizontalCenter
++            text: symbol.glyph
++            metricsText: symbol.label ? "MENU" : text
++            color: symbol.hovered ? Theme.highlight : Theme.text
++            font.family: Theme.font
++            font.pixelSize: symbol.label ? 10 : 16
++            font.bold: symbol.label
++            font.letterSpacing: symbol.label ? 1 : 0
++        }
++    }
++
++    readonly property real symbolRadius: (ringRadius + centerRadius) / 2
++
++    Symbol {
++        zone: 1
++        glyph: "MENU"
++        label: true
++        x: root.width / 2 - width / 2
++        y: root.height / 2 - root.symbolRadius - height / 2
++    }
++
++    Symbol {
++        zone: 2
++        glyph: String.fromCodePoint(0xF04AE)   // nf-md-skip_previous
++        x: root.width / 2 - root.symbolRadius - width / 2
++        y: root.height / 2 - height / 2
++    }
++
++    Symbol {
++        zone: 3
++        glyph: String.fromCodePoint(0xF04AD)   // nf-md-skip_next
++        x: root.width / 2 + root.symbolRadius - width / 2
++        y: root.height / 2 - height / 2
++    }
++
++    Symbol {
++        zone: 4
++        glyph: String.fromCodePoint(0xF040E)   // nf-md-play_pause
++        x: root.width / 2 - width / 2
++        y: root.height / 2 + root.symbolRadius - height / 2
++    }
++
++    // Gestos del anillo (todo el círculo: el centro va encima y se queda con sus clics)
++    MouseArea {
++        anchors.fill: parent
++        acceptedButtons: Qt.LeftButton
++        hoverEnabled: true
++        // Solo el círculo, no las esquinas del cuadrado
++        containmentMask: QtObject {
++            function contains(point: point): bool { return root.distance(point.x, point.y) <= root.ringRadius }
++        }
++        onPressed: mouse => root.down(mouse.x, mouse.y)
++        onPositionChanged: mouse => {
++            if (pressed) root.move(mouse.x, mouse.y)
++            else root.hoverZone = root.distance(mouse.x, mouse.y) < root.centerRadius ? 0 : root.zoneAt(mouse.x, mouse.y)
++        }
++        onReleased: root.up()
++        onExited: root.hoverZone = 0
++    }
++
++    // Centro
++    Rectangle {
++        id: centerButton
++        anchors.centerIn: parent
++        width: root.centerRadius * 2
++        height: width
++        radius: width / 2
++        color: Theme.bg
++        border.width: centerArea.containsMouse ? 1 : 0
++        border.color: Theme.highlight
++
++        MouseArea {
++            id: centerArea
++            property bool held: false
++
++            anchors.fill: parent
++            hoverEnabled: true
++            acceptedButtons: Qt.LeftButton
++            pressAndHoldInterval: 500
++            containmentMask: QtObject {
++                function contains(point: point): bool {
++                    return Math.hypot(point.x - centerButton.width / 2, point.y - centerButton.height / 2) <= centerButton.width / 2
++                }
++            }
++            onPressed: held = false
++            onEntered: root.hoverZone = 0
++            onPressAndHold: { held = true; root.centerHeld() }
++            onClicked: if (!held) root.center()
++            onExited: root.hoverZone = 0
++        }
++    }
++}
+diff --git a/quickshell/.config/quickshell/MediaCard.qml b/quickshell/.config/quickshell/MediaCard.qml
+index a034ccf..21e2680 100644
+--- a/quickshell/.config/quickshell/MediaCard.qml
++++ b/quickshell/.config/quickshell/MediaCard.qml
+@@ -1,7 +1,8 @@
+ import QtQuick
+ 
+ // Tarjeta del panel multimedia (al pulsar la cápsula de indicadores): pestañas MPRIS
+-// (lo que suene en cualquier app) y MPD (biblioteca local, MpdView); debajo, volumen y brillo
++// (lo que suene en cualquier app) y MPD (iPod con cover flow y listas, MpdView); debajo, volumen y
++// brillo. 360 px de ancho (320 útiles; el cuerpo del iPod mide 288)
+ Rectangle {
+     id: root
+ 
+@@ -23,7 +24,7 @@ Rectangle {
+     // Teclas reenviadas desde la cápsula: solo las usa la pestaña MPD
+     function handleKey(event) { return tab === "mpd" && mpdView.handleKey(event) }
+ 
+-    implicitWidth: 320
++    implicitWidth: 360
+     implicitHeight: column.implicitHeight + padding * 2
+     radius: 16
+     color: Theme.bg
+diff --git a/quickshell/.config/quickshell/Mpd.qml b/quickshell/.config/quickshell/Mpd.qml
+index 6c4bc0b..a0b9fab 100644
+--- a/quickshell/.config/quickshell/Mpd.qml
++++ b/quickshell/.config/quickshell/Mpd.qml
+@@ -7,6 +7,8 @@ import QtQuick
+ // Biblioteca y estado de MPD a través de mpc (pestaña MPD del panel multimedia).
+ // `mpc idleloop` avisa de los cambios; las carátulas salen de cover/folder/front.(jpg|png)
+ // en la carpeta del álbum o, si no hay, de la imagen incrustada (ffmpeg -> ~/.cache/mpd-covers).
++// Las listas de reproducción se leen con mpc y se escriben (y la cola se sustituye) con
++// scripts/mpd-listas.sh, una operación a la vez; el resultado llega en `finished` y `notice`.
+ Singleton {
+     id: root
+ 
+@@ -17,6 +19,16 @@ Singleton {
+     // [{ key, album, artist, dir, cover, tracks: [{ title, track, time, file }] }]
+     property var albums: []
+     property var covers: ({})
++    // "loading" | "ready" | "error": la biblioteca solo se publica si mpc listall termina bien
++    property string libraryState: "loading"
++    // archivo -> { key, album, artist, title, time }: a qué álbum pertenece cada archivo
++    property var byFile: ({})
++    // Nombres de las listas guardadas (ordenados) y estado de su lectura
++    property var playlists: []
++    property string playlistsState: "loading"
++    // Lista abierta: { name, state: "closed"|"loading"|"ready"|"error"|"gone",
++    //                  tracks: [{ title, artist, time, file, missing }] }
++    property var playlist: ({ name: "", state: "closed", tracks: [] })
+ 
+     // "play" | "pause" | "stop"
+     property string state: "stop"
+@@ -31,6 +43,33 @@ Singleton {
+ 
+     // La vista lo activa mientras se ve, para refrescar el tiempo cada segundo
+     property bool watching: false
++    // Última vista activada (hay una por monitor): solo ella apaga `watching` y cierra la
++    // lista abierta, para que ocultar la A después de activar la B no afecte a la B
++    property var viewer: null
++
++    // Operación de escritura en curso (una a la vez)
++    property bool busy: false
++    // Último aviso: { text, error }. Un error pendiente no lo tapa un aviso de éxito posterior
++    property var notice: ({ text: "", error: false })
++    // Script de escritura (configurable para probar un arranque fallido)
++    property string script: Quickshell.shellDir + "/scripts/mpd-listas.sh"
++    // Plazo de seguridad de cada operación (el script lleva el suyo de 5 s por orden de mpc)
++    property int opTimeout: 30000
++
++    // Termina una operación (id, ok)
++    signal finished(int id, bool ok)
++
++    function attachViewer(item) {
++        viewer = item
++        watching = true
++    }
++
++    function detachViewer(item) {
++        if (viewer !== item) return
++        viewer = null
++        watching = false
++        closePlaylist()
++    }
+ 
+     function dirOf(file) {
+         const i = (file || "").lastIndexOf("/")
+@@ -51,30 +90,133 @@ Singleton {
+ 
+     // --- Acciones ---
+     function playAlbum(album, index) {
+-        // Por archivo y en el orden de la lista: no depende de cómo estén etiquetados
+-        Quickshell.execDetached(["sh", "-c", 'n="$1"; shift; mpc -q clear && printf "%s\\n" "$@" | mpc -q add && mpc -q play "$n"',
+-                                 "sh", String(index + 1)].concat(album.tracks.map(t => t.file)))
++        return playFiles(album.tracks.map(t => t.file), index)
++    }
++
++    // Reproduce la canción `index` (de la vista) de la lista abierta, sin las ausentes
++    function playPlaylist(index) {
++        if (libraryState !== "ready") { setNotice("La biblioteca aún no está lista", true); return -1 }
++        const tracks = playlist.tracks
++        if (index < 0 || index >= tracks.length || tracks[index].missing) {
++            setNotice("Esa canción ya no está en la biblioteca", true)
++            return -1
++        }
++        const files = []
++        let at = 0
++        for (let i = 0; i < tracks.length; i++) {
++            if (tracks[i].missing) continue
++            if (i === index) at = files.length
++            files.push(tracks[i].file)
++        }
++        return playFiles(files, at)
++    }
++
++    // La cola no se vacía hasta que lo nuevo está dentro y sonando (lo hace el script)
++    function playFiles(files, index) {
++        if (files.length === 0 || index < 0 || index >= files.length) {
++            setNotice("No hay nada que reproducir", true)
++            return -1
++        }
++        return startOp(["reproducir", String(index)], files, { kind: "reproducir" })
++    }
++
++    function createPlaylist(name, files) {
++        const n = cleanName(name)
++        if (n === null) { setNotice("Nombre no válido (vacío, con «/» o de más de 60 caracteres)", true); return -1 }
++        return startOp(["crear", n], files, { kind: "crear", name: n })
+     }
++
++    function addToPlaylist(name, files) {
++        return startOp(["anadir", name], files, { kind: "anadir", name: name })
++    }
++
++    // `expected`: archivos de la lista tal como se veía; si cambió, no se toca nada
++    function renamePlaylist(name, newName, expected) {
++        const n = cleanName(newName)
++        if (n === null) { setNotice("Nombre no válido (vacío, con «/» o de más de 60 caracteres)", true); return -1 }
++        return startOp(["renombrar", name, n], expected, { kind: "renombrar", name: name, newName: n })
++    }
++
++    function removePlaylist(name, expected) {
++        return startOp(["borrar", name], expected, { kind: "borrar", name: name })
++    }
++
++    // `positions` desde 1; el script las ordena de mayor a menor
++    function removeTracks(name, positions, expected) {
++        return startOp(["quitar", name].concat(positions.map(p => String(p))), expected, { kind: "quitar", name: name })
++    }
++
++    // Recorta espacios; null si está vacío, lleva «/» o salto de línea, o pasa de 60 caracteres
++    function cleanName(name) {
++        const n = (name || "").trim()
++        if (n === "" || n.length > 60 || /[\/\r\n]/.test(n)) return null
++        return n
++    }
++
++    function setNotice(text, error) {
++        // Un error pendiente no lo tapa un aviso de éxito
++        if (!error && notice.text !== "" && notice.error) return
++        notice = { text: text, error: error }
++    }
++
++    function clearNotice() { notice = { text: "", error: false } }
++
+     function toggle() { Quickshell.execDetached(["mpc", "-q", "toggle"]) }
+     function next() { Quickshell.execDetached(["mpc", "-q", "next"]) }
+     function prev() { Quickshell.execDetached(["mpc", "-q", "prev"]) }
+     function seek(fraction) { Quickshell.execDetached(["mpc", "-q", "seek", Math.round(fraction * 100) + "%"]) }
+ 
+     // --- Biblioteca ---
+-    function reloadLibrary() { library.running = true }
++    function reloadLibrary() {
++        // Con una lectura en curso, repetirla al terminar
++        if (library.running) { libraryPending = true; return }
++        launchLibrary()
++    }
++
++    property bool libraryPending: false
++
++    function launchLibrary() {
++        libraryPending = false
++        library.exited = false
++        library.streamDone = false
++        if (albums.length === 0) libraryState = "loading"
++        library.running = true
++    }
++
++    // Publica la biblioteca cuando han llegado `exited` y el fin del texto (son señales separadas)
++    function libraryCheck() {
++        if (!library.exited || !library.streamDone) return
++        if (libraryPending) { launchLibrary(); return }
++        if (library.code === 0) parseLibrary(library.collected)
++        else libraryState = "error"   // conserva `albums`
++    }
+ 
+     Process {
+         id: library
++        property bool exited: false
++        property bool streamDone: false
++        property int code: 0
++        property string collected: ""
+         // albumartist, artist, album, track, title, time, file (separados por tabulador)
+         command: ["mpc", "listall", "-f",
+                   ["[%albumartist%]", "[%artist%]", "[%album%]", "[%track%]", "[%title%]", "[%time%]", "%file%"].join("\t")]
+         stdout: StdioCollector {
+-            onStreamFinished: root.parseLibrary(text)
++            onStreamFinished: {
++                library.collected = text
++                library.streamDone = true
++                root.libraryCheck()
++            }
++        }
++        onExited: code => {
++            library.code = code
++            library.exited = true
++            root.libraryCheck()
+         }
+     }
+ 
+     function parseLibrary(text) {
+         const groups = {}
++        const index = {}
+         for (const line of text.split("\n")) {
+             const f = line.split("\t")
+             if (f.length < 7 || f[6] === "") continue
+@@ -84,17 +226,23 @@ Singleton {
+             const album = f[2] || dir.split("/").pop() || "Sin álbum"
+             const key = artist + "\u0000" + album
+             if (!groups[key]) groups[key] = { key: key, album: album, artist: artist, dir: dir, tracks: [] }
++            const title = f[4] || file.split("/").pop().replace(/\.[^.]+$/, "")
+             groups[key].tracks.push({
+-                title: f[4] || file.split("/").pop().replace(/\.[^.]+$/, ""),
++                title: title,
+                 track: parseInt(f[3]) || 0,
+                 time: f[5],
+                 file: file
+             })
++            index[file] = { key: key, album: album, artist: artist, title: title, time: f[5] }
+         }
+         const list = Object.values(groups)
+         for (const a of list) a.tracks.sort((x, y) => x.track - y.track || x.file.localeCompare(y.file))
+         list.sort((x, y) => x.artist.localeCompare(y.artist) || x.album.localeCompare(y.album))
+         albums = list
++        byFile = index
++        libraryState = "ready"
++        // `missing` depende de la biblioteca
++        if (playlist.state === "ready") playlist = Object.assign({}, playlist, { tracks: markMissing(playlist.tracks) })
+         if (list.length > 0) {
+             coverScan.command = ["sh", "-c", coverScript, "sh", musicDir].concat(list.map(a => a.dir))
+             coverScan.running = true
+@@ -137,7 +285,294 @@ Singleton {
+         }
+     }
+ 
++    // --- Listas de reproducción ---
++    // ¿El archivo no está en la biblioteca ni es una URL? Sin una biblioteca lista, nada falta
++    function isMissing(file) {
++        return libraryState === "ready" && !(file in byFile) && file.indexOf("://") < 0
++    }
++
++    function markMissing(tracks) {
++        return tracks.map(t => Object.assign({}, t, { missing: isMissing(t.file) }))
++    }
++
++    // Los avisos de `stored_playlist` llegan repetidos: se agrupan
++    Timer {
++        id: storedTimer
++        interval: 150
++        onTriggered: root.reloadPlaylists()
++    }
++
++    // Relee nombres y la lista abierta
++    function reloadPlaylists() {
++        readNames()
++        if (wantedName !== "") readPlaylist(wantedName)
++    }
++
++    // Nombres: una petición a la vez; si llega otra con una en curso, se repite al terminar
++    property bool namesPending: false
++
++    function readNames() {
++        if (names.running) { namesPending = true; return }
++        launchNames()
++    }
++
++    function launchNames() {
++        namesPending = false
++        names.exited = false
++        names.streamDone = false
++        names.running = true
++    }
++
++    function namesCheck() {
++        if (!names.exited || !names.streamDone) return
++        if (namesPending) { launchNames(); return }
++        if (names.code !== 0) { playlistsState = "error"; return }
++        const list = names.collected.split("\n").filter(n => n !== "")
++        list.sort((a, b) => a.localeCompare(b))
++        playlists = list
++        playlistsState = "ready"
++        // La lista abierta desapareció (borrada o renombrada por otro cliente)
++        if (wantedName !== "" && list.indexOf(wantedName) < 0 && playlist.state !== "gone")
++            playlist = { name: wantedName, state: "gone", tracks: [] }
++    }
++
++    Process {
++        id: names
++        property bool exited: false
++        property bool streamDone: false
++        property int code: 0
++        property string collected: ""
++        command: ["timeout", "5", "mpc", "lsplaylists"]
++        stdout: StdioCollector {
++            onStreamFinished: {
++                names.collected = text
++                names.streamDone = true
++                root.namesCheck()
++            }
++        }
++        onExited: code => {
++            names.code = code
++            names.exited = true
++            root.namesCheck()
++        }
++    }
++
++    // Lista abierta: cada lectura lleva el nombre pedido, y solo se publica si sigue siendo el
++    // que se quiere (cerrar o abrir otra descarta lo que llega tarde)
++    property string wantedName: ""
++    property bool trackPending: false
++
++    function openPlaylist(name) { readPlaylist(name) }
++
++    function closePlaylist() {
++        wantedName = ""
++        trackPending = false
++        playlist = { name: "", state: "closed", tracks: [] }
++    }
++
++    function readPlaylist(name) {
++        wantedName = name
++        if (playlist.name !== name) playlist = { name: name, state: "loading", tracks: [] }
++        if (trackReader.running) { trackPending = true; return }
++        launchTracks()
++    }
++
++    function launchTracks() {
++        trackPending = false
++        trackReader.exited = false
++        trackReader.streamDone = false
++        trackReader.asked = wantedName
++        trackReader.command = ["timeout", "5", "mpc", "-f", "[%title%]\t[[%albumartist%]|[%artist%]]\t[%time%]\t%file%",
++                               "playlist", "--", wantedName]
++        trackReader.running = true
++    }
++
++    function tracksCheck() {
++        if (!trackReader.exited || !trackReader.streamDone) return
++        if (trackPending) { launchTracks(); return }
++        // Cerrada o cambiada mientras se leía
++        if (trackReader.asked !== wantedName || wantedName === "") return
++        if (trackReader.code !== 0) {
++            // Quizá ya no existe: releer los nombres lo decide ("gone")
++            playlist = { name: wantedName, state: "error", tracks: [] }
++            readNames()
++            return
++        }
++        const tracks = []
++        for (const line of trackReader.collected.split("\n")) {
++            const f = line.split("\t")
++            if (f.length < 4 || f[3] === "") continue
++            tracks.push({
++                title: f[0] || f[3].split("/").pop().replace(/\.[^.]+$/, ""),
++                artist: f[1],
++                time: f[2],
++                file: f[3]
++            })
++        }
++        playlist = { name: wantedName, state: "ready", tracks: markMissing(tracks) }
++    }
++
++    Process {
++        id: trackReader
++        property bool exited: false
++        property bool streamDone: false
++        property int code: 0
++        property string collected: ""
++        property string asked: ""
++        stdout: StdioCollector {
++            onStreamFinished: {
++                trackReader.collected = text
++                trackReader.streamDone = true
++                root.tracksCheck()
++            }
++        }
++        onExited: code => {
++            trackReader.code = code
++            trackReader.exited = true
++            root.tracksCheck()
++        }
++    }
++
++    // --- Escritura: una operación a la vez con scripts/mpd-listas.sh ---
++    property int opSeq: 0
++    property int opId: -1            // operación en curso (-1: ninguna)
++    property var opInfo: ({})
++    property string opInput: ""
++    property var opArgs: []
++    property bool opQueued: false    // lanzarla cuando muera el proceso anterior
++    property bool opExited: false
++    property bool opStreamDone: false
++    property int opCode: 0
++    property string opOutput: ""
++
++    // Devuelve el id de la operación, o -1 si hay otra en curso (con aviso)
++    function startOp(args, files, info) {
++        if (busy) { setNotice("Hay otra operación en curso", true); return -1 }
++        // Validar antes de tocar el estado: un argumento no válido no deja un `opId` colgado
++        if (!Array.isArray(args) || !Array.isArray(files)) {
++            setNotice("Datos no válidos", true)
++            return -1
++        }
++        opSeq++
++        opId = opSeq
++        opInfo = info
++        opInput = files.length > 0 ? files.join("\n") + "\n" : ""
++        opArgs = args
++        opExited = false
++        opStreamDone = false
++        opCode = 0
++        opOutput = ""
++        busy = true
++        opLimit.interval = opTimeout
++        opLimit.restart()
++        // Un proceso anterior matado por el plazo aún puede estar muriendo
++        if (writer.running) { opQueued = true; writer.running = false }
++        else launchOp()
++        return opId
++    }
++
++    function launchOp() {
++        writer.command = [script].concat(opArgs)
++        writer.stdinEnabled = true
++        writer.running = true
++    }
++
++    function opCheck() {
++        if (opId < 0 || !opExited || !opStreamDone) return
++        endOp(opCode, opOutput.trim())
++    }
++
++    // Fin único de la operación: lo llama el resultado normal o el plazo de seguridad
++    function endOp(code, output) {
++        if (opId < 0) return
++        const id = opId
++        const info = opInfo
++        opId = -1
++        busy = false
++        opLimit.stop()
++        // El 16 deja sonando lo elegido: la operación sirvió, aunque quede el aviso de error
++        const ok = code === 0 || code === 16
++        const text = noticeFor(code, output, info)
++        if (text !== "") setNotice(text, code !== 0)
++        if (info.kind !== "reproducir") storedTimer.restart()
++        finished(id, ok)
++    }
++
++    function noticeFor(code, output, info) {
++        const n = "«" + (info.name ?? "") + "»"
++        switch (code) {
++        case 0:
++            switch (info.kind) {
++            case "crear": return "Lista " + n + " creada"
++            case "anadir": return "Añadido a " + n
++            case "renombrar": return "Lista renombrada a «" + info.newName + "»"
++            case "borrar": return "Lista " + n + " borrada"
++            case "quitar": return "Quitado de " + n
++            }
++            return ""
++        case 2: return info.kind === "reproducir" ? "No hay nada que reproducir" : "Nombre o datos no válidos"
++        case 3: return "MPD no responde"
++        case 10: return "Ya existe una lista con ese nombre"
++        case 11: return "La lista ya no existe"
++        case 12: return "La lista cambió; vuelve a intentarlo"
++        case 13: {
++            const p = output.split(" ")
++            return "Solo se añadieron " + p[0] + " de " + p[1]
++        }
++        case 14: return "No se añadió nada"
++        case 15: return "No se sabe si se guardó; revisa la lista"
++        case 16: return "Suena lo elegido, pero la cola anterior no se borró"
++        case 17: return "No se pudo reproducir; la cola sigue como estaba"
++        case 18: return "No se pudo reproducir ni deshacer: otro cliente cambió la cola"
++        }
++        return info.kind === "reproducir" ? "No se pudo confirmar la reproducción"
++                                          : "No se sabe si se guardó; revisa la lista"
++    }
++
++    // Si el script no arranca, Process puede no emitir `exited`: este plazo libera `busy`
++    Timer {
++        id: opLimit
++        onTriggered: {
++            if (root.opId < 0) return
++            root.opQueued = false
++            writer.running = false
++            root.endOp(-1, "")
++        }
++    }
++
++    Process {
++        id: writer
++        stdinEnabled: true
++        stdout: StdioCollector {
++            onStreamFinished: {
++                if (root.opId < 0 || root.opQueued) return
++                root.opOutput = text
++                root.opStreamDone = true
++                root.opCheck()
++            }
++        }
++        onStarted: {
++            write(root.opInput)
++            // Cerrar la entrada: el script lee hasta el final
++            stdinEnabled = false
++        }
++        onExited: code => {
++            if (root.opQueued) {
++                root.opQueued = false
++                root.launchOp()
++                return
++            }
++            if (root.opId < 0) return
++            root.opCode = code
++            root.opExited = true
++            root.opCheck()
++        }
++    }
++
+     // --- Estado ---
++    // La escucha (idle) terminó: al volver a responder hay que releer lo que cambió mientras tanto
++    property bool reconnected: false
++
+     function refresh() { status.running = true }
+ 
+     Process {
+@@ -165,7 +600,13 @@ Singleton {
+         onExited: code => {
+             const wasAvailable = root.available
+             root.available = code === 0
+-            if (root.available && !wasAvailable) root.reloadLibrary()
++            // Conexión nueva o recuperada (aunque `available` no llegara a cambiar: un reinicio
++            // de menos de 5 s): releer biblioteca, nombres y la lista abierta
++            if (root.available && (!wasAvailable || root.reconnected)) {
++                root.reconnected = false
++                root.reloadLibrary()
++                root.reloadPlaylists()
++            }
+             // Escuchar a MPD solo cuando responde; si no, volver a probar más tarde
+             if (root.available) { if (!idle.running) idle.running = true }
+             else retry.restart()
+@@ -175,15 +616,19 @@ Singleton {
+     // Avisos de MPD: cada línea es un subsistema que cambió
+     Process {
+         id: idle
+-        command: ["mpc", "idleloop", "player", "playlist", "database"]
++        command: ["mpc", "idleloop", "player", "playlist", "database", "stored_playlist"]
+         stdout: SplitParser {
+             onRead: line => {
+                 if (line === "database") root.reloadLibrary()
++                if (line === "stored_playlist") storedTimer.restart()
+                 root.refresh()
+             }
+         }
+-        // MPD se paró o se reinició: volver a comprobar
+-        onExited: retry.restart()
++        // MPD se paró o se reinició: volver a comprobar y, al recuperar la escucha, releer todo
++        onExited: {
++            root.reconnected = true
++            retry.restart()
++        }
+     }
+ 
+     Timer {
+diff --git a/quickshell/.config/quickshell/MpdView.qml b/quickshell/.config/quickshell/MpdView.qml
+index 07e32ea..ad3828e 100644
+--- a/quickshell/.config/quickshell/MpdView.qml
++++ b/quickshell/.config/quickshell/MpdView.qml
+@@ -1,452 +1,845 @@
+ import QtQuick
+ 
+-// Pestaña MPD del panel multimedia: álbumes en cover flow -> canciones del álbum ->
+-// reproducción (carátula con reflejo, tiempo y controles). Datos y acciones en Mpd.qml.
+-// Teclas (como el foco Dvorak de Hyprland): álbumes ←/→ o Ctrl+H/Ctrl+S, Enter abre;
+-// canciones ↑/↓ o Ctrl+N/Ctrl+T, Enter reproduce, Esc vuelve; reproduciendo, Espacio pausa.
+-// En el cover flow también dos dedos en el touchpad o la rueda.
++// Pestaña MPD del panel multimedia: un iPod Classic (pantalla y rueda) con dos opciones,
++// Cover Flow y Listas de reproducción. Datos y acciones en Mpd.qml; esta vista solo guarda una
++// pila de pantallas y traduce la rueda, el ratón y el teclado.
++//
++// Pantallas (tipo de cada entrada de la pila): menu, albums, tracks, playlists, playlist,
++// playing, actions, addTo, name y confirm. Entrar apila; MENU desapila. La primera es siempre
++// `menu`; al mostrarse, [menu, playing] si algo suena.
++// Teclas (como el foco Dvorak de Hyprland): ↑/↓ o Ctrl+N/Ctrl+T mueven en listas; ←/→ o
++// Ctrl+H/Ctrl+S: cover flow y reproduciendo, carátula o canción anterior/siguiente; en listas,
++// atrás/entrar. Enter = centro, Esc = MENU, Espacio = pausa, A = acciones, P = reproduciendo.
++// Rueda: arrastrar el anillo, rueda del ratón o dos dedos (en `playing` ajusta el volumen).
+ FocusScope {
+     id: root
+ 
+     // El panel está abierto y esta pestaña a la vista
+     property bool active: false
+-    // "albums" | "tracks" | "playing"
+-    property string view: "albums"
+-    // Álbum abierto en la vista de canciones y canción seleccionada con el teclado
+-    property var album: null
+-    property int selected: 0
+ 
+-    readonly property int coverSize: 112
++    // Pila de pantallas: [{ type, uid, selected, openedAt, ... }]
++    property var stack: [{ type: "menu", uid: 0, selected: 0, openedAt: 0 }]
++    property int uidSeq: 0
++    readonly property var cur: stack[stack.length - 1]
++    readonly property string type: cur.type
+ 
+-    implicitHeight: content.implicitHeight
++    // Operación de Mpd iniciada por esta vista y entrada que la inició
++    property int opId: -1
++    property int opEntry: -1
++    property string opKind: ""
+ 
+-    // Al mostrarse: lo que suena, si hay algo; si no, la biblioteca
++    // Texto del campo de nombre
++    property string nameText: ""
++
++    implicitHeight: body.height
++
++    // --- Pila ---
++    function makeEntry(type, props) {
++        return Object.assign({ type: type, uid: ++uidSeq, selected: 0, openedAt: Date.now() }, props || {})
++    }
++
++    function push(entry) {
++        stack = stack.concat([entry])
++        afterChange()
++    }
++
++    function pop() {
++        if (stack.length <= 1) return false
++        stack = stack.slice(0, -1)
++        afterChange()
++        return true
++    }
++
++    function replaceTop(props) {
++        stack = stack.slice(0, -1).concat([Object.assign({}, cur, props)])
++    }
++
++    function popTo(type) {
++        let n = stack.length
++        while (n > 1 && stack[n - 1].type !== type) n--
++        if (n === stack.length) return
++        stack = stack.slice(0, n)
++        afterChange()
++    }
++
++    function popCount(count) {
++        stack = stack.slice(0, Math.max(1, stack.length - count))
++        afterChange()
++    }
++
++    function fresh() { return Date.now() - cur.openedAt < 250 }
++
++    // Nombre de la lista guardada que esta pantalla necesita abierta ("" ninguna)
++    function listNameOf(entry) {
++        return entry.type === "playlist" ? entry.name : (entry.listName ?? "")
++    }
++
++    // La lista abierta es la de la entrada más alta de la pila que use una: así `playing`
++    // encima de `playlist` no la cierra
++    function stackListName() {
++        for (let i = stack.length - 1; i >= 0; i--) {
++            const n = listNameOf(stack[i])
++            if (n !== "") return n
++        }
++        return ""
++    }
++
++    function afterChange() {
++        const want = stackListName()
++        if (want === "") { if (Mpd.wantedName !== "") Mpd.closePlaylist() }
++        else if (Mpd.wantedName !== want) Mpd.openPlaylist(want)
++
++        list.selected = cur.selected
++        if (cur.type === "name") {
++            nameText = cur.text ?? ""
++            nameField.text = nameText
++            Qt.callLater(() => { if (root.type === "name") { nameField.forceActiveFocus(); nameField.cursorPosition = nameField.text.length } })
++        } else {
++            releaseNameField()
++        }
++        if (cur.type === "albums") Qt.callLater(() => flow.setKey(cur.albumKey))
++        // Al volver a una entrada que depende de la lista: completar lo que faltaba y atender un
++        // `gone` ocurrido mientras había otra pantalla encima
++        completeActions()
++        checkGone()
++    }
++
++    // `actions` de `playlists` abierta antes de que llegara la lectura: capturar el contenido
++    // cuando la lista ya está lista (sin tocar las entradas que ya lo tienen)
++    function completeActions() {
++        const e = cur
++        if (e.type === "actions" && e.source === "playlists" && e.expected === null
++            && Mpd.playlist.name === e.listName && Mpd.playlist.state === "ready") {
++            // Entrada nueva: QML no observa los campos de un objeto suelto
++            replaceTop({ expected: Mpd.playlist.tracks.map(t => t.file) })
++        }
++    }
++
++    // El campo de nombre solo puede tener el teclado en `name`: si conservara el foco oculto,
++    // seguiría recibiendo las teclas aunque la pantalla fuera otra
++    function releaseNameField() {
++        nameField.focus = false
++        root.forceActiveFocus()
++    }
++
++    // Al mostrarse: lo que suena, si hay algo; si no, el menú
+     function reset() {
+-        view = Mpd.active ? "playing" : "albums"
+-        if (Mpd.currentAlbum >= 0) flow.currentIndex = Mpd.currentAlbum
++        opId = -1
++        const s = [makeEntry("menu")]
++        if (Mpd.active) s.push(makeEntry("playing"))
++        stack = s
++        afterChange()
++        Mpd.attachViewer(root)
+         root.forceActiveFocus()
+     }
+ 
+-    function openAlbum(index) {
+-        album = Mpd.albums[index]
+-        // Seleccionar la que suena si es de este álbum; si no, la primera
+-        const playingIndex = album.tracks.findIndex(t => t.file === Mpd.current.file)
+-        selected = Mpd.active && playingIndex >= 0 ? playingIndex : 0
+-        view = "tracks"
+-        tracks.positionViewAtIndex(selected, ListView.Contain)
++    // El aviso de Mpd se ve 3 s desde que se muestra; con el panel cerrado espera
++    function syncNoticeTimer() {
++        if (active && Mpd.notice.text !== "") noticeTimer.restart()
++        else noticeTimer.stop()
+     }
+ 
+-    function moveSelection(delta) {
+-        const n = album?.tracks.length ?? 0
+-        if (n === 0) return
+-        selected = (selected + delta + n) % n
+-        tracks.positionViewAtIndex(selected, ListView.Contain)
++    onActiveChanged: {
++        if (active) reset()
++        else {
++            Mpd.detachViewer(root)
++            opId = -1
++            stack = [makeEntry("menu")]
++            releaseNameField()
++        }
++        syncNoticeTimer()
+     }
+ 
+-    // Un solo manejador para las tres vistas; también lo usa la cápsula (IndicatorBar)
+-    // cuando las teclas le llegan a ella en vez de al popup
+-    Keys.onPressed: event => { event.accepted = handleKey(event) }
++    Component.onDestruction: Mpd.detachViewer(root)
+ 
+-    function handleKey(event) {
+-        const ctrl = event.modifiers & Qt.ControlModifier
+-        const k = event.key
+-        const left = k === Qt.Key_Left || (ctrl && k === Qt.Key_H)     // Ctrl+H: izquierda
+-        const right = k === Qt.Key_Right || (ctrl && k === Qt.Key_S)   // Ctrl+S: derecha
+-        const up = k === Qt.Key_Up || (ctrl && k === Qt.Key_N)         // Ctrl+N: arriba
+-        const down = k === Qt.Key_Down || (ctrl && k === Qt.Key_T)     // Ctrl+T: abajo
+-        const enter = k === Qt.Key_Return || k === Qt.Key_Enter
++    // --- Contenido de las listas ---
++    function basename(file) { return file.split("/").pop() }
+ 
+-        if (view === "albums") {
+-            if (left) flow.decrementCurrentIndex()
+-            else if (right) flow.incrementCurrentIndex()
+-            else if (enter || down) openAlbum(flow.currentIndex)
+-            else return false
+-        } else if (view === "tracks") {
+-            if (up) moveSelection(-1)
+-            else if (down) moveSelection(1)
+-            else if (enter) play(selected)
+-            else if (k === Qt.Key_Escape || left) view = "albums"
+-            else return false
+-        } else {
+-            if (k === Qt.Key_Space) Mpd.toggle()
+-            else if (left) Mpd.prev()
+-            else if (right) Mpd.next()
+-            else if (k === Qt.Key_Escape || up) view = "albums"
+-            else return false
++    function menuRows() {
++        return [
++            { text: "Cover Flow", icon: String.fromCodePoint(0xF0025), arrow: true },
++            { text: "Listas de reproducción", icon: String.fromCodePoint(0xF0CB9), arrow: true }
++        ]
++    }
++
++    function trackRows(tracks) {
++        return tracks.map(t => ({
++            text: t.title, detail: t.time ?? "",
++            playing: Mpd.active && Mpd.current.file === t.file
++        }))
++    }
++
++    function playlistRows() {
++        return Mpd.playlist.tracks.map(t => ({
++            text: t.missing ? basename(t.file) : t.title,
++            detail: t.missing ? "falta" : (t.time ?? ""),
++            dim: t.missing,
++            playing: !t.missing && Mpd.active && Mpd.current.file === t.file
++        }))
++    }
++
++    function computeRows() {
++        const e = cur
++        switch (e.type) {
++        case "menu": return menuRows()
++        case "tracks": return trackRows(e.album.tracks)
++        case "playlists": return Mpd.playlists.map(n => ({ text: n, arrow: true, icon: String.fromCodePoint(0xF0CB9) }))
++        case "playlist": return Mpd.playlist.name === e.name ? playlistRows() : []
++        case "actions": return actionItems(e).map(a => ({ text: a.text, dim: !actionsReady(e) }))
++        case "addTo": return [{ text: "Nueva lista…", icon: String.fromCodePoint(0xF0415) }]
++            .concat(Mpd.playlists.map(n => ({ text: n, icon: String.fromCodePoint(0xF0CB9) })))
++        case "confirm": return [{ text: "Cancelar" }, { text: "Borrar" }]
+         }
+-        return true
++        return []
+     }
+ 
+-    function play(index) {
+-        Mpd.playAlbum(album, index)
+-        view = "playing"
++    readonly property var rows: computeRows()
++
++    onRowsChanged: {
++        // La selección sobrevive a la recarga del modelo: por nombre en `playlists`, por
++        // posición acotada en el resto
++        // Con la lista aún cargando (o cerrada) las filas están vacías: no es un modelo nuevo
++        if (cur.type === "playlist" && !(Mpd.playlist.state === "ready" && Mpd.playlist.name === cur.name)) return
++        const n = rows.length
++        let i = cur.selected
++        if (cur.type === "playlists" && cur.selName) {
++            const k = Mpd.playlists.indexOf(cur.selName)
++            if (k >= 0) i = k
++        }
++        i = Math.max(0, Math.min(Math.max(0, n - 1), i))
++        cur.selected = i
++        if (list.selected !== i) list.selected = i
++        if (cur.type === "playlists") cur.selName = Mpd.playlists[i] ?? ""
+     }
+ 
+-    onActiveChanged: if (active) reset()
++    // Mensaje que sustituye al contenido de la pantalla
++    readonly property string unavailableText: "MPD NO DISPONIBLE\nsystemctl --user start mpd"
++
++    readonly property string albumMessage: {
++        if (!Mpd.available) return unavailableText
++        if (Mpd.albums.length > 0) return ""
++        if (Mpd.libraryState === "loading") return "Cargando la biblioteca…"
++        if (Mpd.libraryState === "error") return "No se pudo leer la biblioteca"
++        return "Sin música en ~/Música"
++    }
++
++    readonly property string emptyText: {
++        switch (cur.type) {
++        case "tracks": return "Álbum sin canciones"
++        case "playlists":
++            if (!Mpd.available) return unavailableText
++            if (Mpd.playlistsState === "error") return "No se pudieron leer las listas"
++            if (Mpd.playlistsState === "loading") return "Cargando…"
++            return "Sin listas. Mantén pulsado el centro sobre un álbum o canción para crear una"
++        case "playlist":
++            if (Mpd.playlist.name !== cur.name) return "Cargando…"
++            switch (Mpd.playlist.state) {
++            case "loading": return "Cargando…"
++            case "error": return "No se pudo leer la lista"
++            case "gone": return "La lista ya no existe"
++            }
++            return "Lista vacía"
++        }
++        return ""
++    }
++
++    // --- Acciones ---
++    function actionsReady(e) {
++        return e.expected !== null && Mpd.playlist.name === e.listName && Mpd.playlist.state === "ready"
++    }
++
++    function actionItems(e) {
++        if (e.source === "playlists") return [{ id: "rename", text: "Renombrar" }, { id: "delete", text: "Borrar" }]
++        const items = [{ id: "removeTrack", text: "Quitar canción" }]
++        if (e.albumPositions.length > 1) items.push({ id: "removeAlbum", text: "Quitar álbum (" + e.albumPositions.length + ")" })
++        return items
++    }
+ 
+-    Binding {
++    // Guarda el contenido de la lista en cuanto llega, para las acciones de `playlists`
++    Connections {
+         target: Mpd
+-        property: "watching"
+-        value: root.active
+-    }
+-
+-    component Label: Text {
+-        color: Theme.muted
+-        font.family: Theme.font
+-        font.pixelSize: 9
+-        font.letterSpacing: 1
+-    }
+-
+-    // Píldora clicable (volver a los álbumes)
+-    component PillButton: StatusPill {
+-        id: button
+-        signal clicked()
+-        dotColor: Theme.aqua
+-        borderColor: buttonArea.containsMouse ? Theme.highlight : Theme.panelBorder
+-
+-        MouseArea {
+-            id: buttonArea
+-            anchors.fill: parent
+-            hoverEnabled: true
+-            cursorShape: Qt.PointingHandCursor
+-            onClicked: button.clicked()
++        function onPlaylistChanged() {
++            root.completeActions()
++            root.checkGone()
+         }
++        function onFinished(id, ok) { root.operationDone(id, ok) }
+     }
+ 
+-    Column {
+-        id: content
+-        width: parent.width
+-        spacing: 12
++    // La lista de esta pantalla ya no existe: volver a `playlists` (no si una operación nuestra
++    // está en curso: renombrar o borrar provoca un `gone` transitorio)
++    function checkGone() {
++        if (!active || Mpd.busy || opId >= 0) return
++        const pl = Mpd.playlist
++        if (pl.state !== "gone") return
++        if (listNameOf(cur) !== pl.name) return
++        popTo("playlists")
++        Mpd.closePlaylist()
++    }
+ 
+-        // --- Sin MPD o sin música ---
+-        Column {
+-            width: parent.width
+-            spacing: 8
+-            topPadding: 20
+-            bottomPadding: 20
+-            visible: !Mpd.available || Mpd.albums.length === 0
++    function startOp(id, kind) {
++        if (id < 0) return false
++        opId = id
++        opEntry = cur.uid
++        opKind = kind
++        return true
++    }
+ 
+-            Text {
+-                anchors.horizontalCenter: parent.horizontalCenter
+-                text: String.fromCodePoint(0xF075A)   // nf-md-music
+-                color: Theme.surface
+-                font.family: Theme.font
+-                font.pixelSize: 48
++    function operationDone(id, ok) {
++        if (id !== opId) return
++        const kind = opKind
++        const entryUid = opEntry
++        opId = -1
++        if (ok && active && cur.uid === entryUid) {
++            switch (kind) {
++            case "play": if (type !== "playing") push(makeEntry("playing")); break
++            case "add": pop(); break
++            case "create": popCount(2); break          // nombre + addTo
++            case "rename": finishListEdit(cur.text !== undefined ? nameText.trim() : ""); break
++            case "delete": finishListEdit(""); break
++            case "remove": pop(); break
+             }
++        }
++        checkGone()
++    }
+ 
+-            Label {
+-                anchors.horizontalCenter: parent.horizontalCenter
+-                text: !Mpd.available ? "MPD NO DISPONIBLE" : "SIN MÚSICA EN ~/Música"
+-            }
++    // Tras renombrar o borrar: de vuelta en `playlists`, sin entradas con el nombre viejo
++    function finishListEdit(newName) {
++        popTo("playlists")
++        Mpd.closePlaylist()
++        const t = root.cur
++        if (t.type === "playlists") {
++            t.selName = newName
++            const k = Mpd.playlists.indexOf(newName)
++            if (k >= 0) { t.selected = k; list.selected = k }
++        }
++    }
+ 
+-            Label {
+-                anchors.horizontalCenter: parent.horizontalCenter
+-                visible: !Mpd.available
+-                text: "systemctl --user start mpd"
+-                font.letterSpacing: 0
+-                color: Theme.surface
+-            }
++    function playIndex(i) {
++        if (type === "tracks") startOp(Mpd.playAlbum(cur.album, i), "play")
++        else if (type === "playlist") startOp(Mpd.playPlaylist(i), "play")
++    }
++
++    function currentAlbum() { return Mpd.albums[flow.currentIndex] ?? null }
++
++    // Centro / Enter / clic en una fila
++    function activate() {
++        switch (type) {
++        case "menu":
++            if (list.selected === 0) {
++                const i = Mpd.currentAlbum
++                push(makeEntry("albums", { albumKey: (Mpd.albums[i] ?? Mpd.albums[0])?.key ?? "" }))
++            } else push(makeEntry("playlists", { selName: "" }))
++            break
++        case "albums": {
++            const a = currentAlbum()
++            if (a) push(makeEntry("tracks", { album: a, selected: Math.max(0, a.tracks.findIndex(t => Mpd.active && t.file === Mpd.current.file)) }))
++            break
+         }
++        case "tracks":
++        case "playlist":
++            playIndex(list.selected)
++            break
++        case "playlists": {
++            const name = Mpd.playlists[list.selected]
++            if (name !== undefined) push(makeEntry("playlist", { name: name }))
++            break
++        }
++        case "actions": if (!fresh()) runAction(); break
++        case "addTo": if (!fresh()) addToSelected(); break
++        case "name": submitName(); break
++        case "confirm":
++            if (fresh()) break
++            if (list.selected === 1) startOp(Mpd.removePlaylist(cur.listName, cur.expected), "delete")
++            else pop()
++            break
++        }
++    }
+ 
+-        // --- Álbumes en cover flow ---
+-        Item {
+-            width: parent.width
+-            height: flow.height + albumInfo.height + 6
+-            visible: Mpd.available && Mpd.albums.length > 0 && root.view === "albums"
++    // Mantener el centro / clic derecho / A
++    function hold() {
++        switch (type) {
++        case "albums": {
++            const a = currentAlbum()
++            if (a) push(makeEntry("addTo", { files: a.tracks.map(t => t.file), label: a.album }))
++            break
++        }
++        case "tracks": {
++            const t = cur.album.tracks[list.selected]
++            if (t) push(makeEntry("addTo", { files: [t.file], label: t.title }))
++            break
++        }
++        case "playing":
++            if (Mpd.active) push(makeEntry("addTo", { files: [Mpd.current.file], label: Mpd.current.title }))
++            break
++        case "playlists": {
++            const name = Mpd.playlists[list.selected]
++            if (name === undefined) break
++            Mpd.openPlaylist(name)
++            push(makeEntry("actions", { source: "playlists", listName: name, expected: null, albumPositions: [] }))
++            break
++        }
++        case "playlist": {
++            const tracks = Mpd.playlist.tracks
++            const i = list.selected
++            if (Mpd.playlist.name !== cur.name || Mpd.playlist.state !== "ready" || i >= tracks.length) break
++            const key = tracks[i].missing ? null : Mpd.byFile[tracks[i].file]?.key
++            const same = []
++            if (key) tracks.forEach((t, k) => { if (!t.missing && Mpd.byFile[t.file]?.key === key) same.push(k + 1) })
++            push(makeEntry("actions", {
++                source: "playlist", listName: cur.name, expected: tracks.map(t => t.file),
++                position: i + 1, albumPositions: same
++            }))
++            break
++        }
++        }
++    }
+ 
+-            PathView {
+-                id: flow
++    function runAction() {
++        const e = cur
++        if (!actionsReady(e)) return
++        const item = actionItems(e)[list.selected]
++        if (!item) return
++        switch (item.id) {
++        case "rename": push(makeEntry("name", { mode: "rename", listName: e.listName, expected: e.expected, text: e.listName })); break
++        case "delete": push(makeEntry("confirm", { listName: e.listName, expected: e.expected })); break
++        case "removeTrack": startOp(Mpd.removeTracks(e.listName, [e.position], e.expected), "remove"); break
++        case "removeAlbum": startOp(Mpd.removeTracks(e.listName, e.albumPositions, e.expected), "remove"); break
++        }
++    }
+ 
+-                readonly property real cx: width / 2
+-                readonly property real cy: root.coverSize / 2 + 4
+-                readonly property real gap: root.coverSize * 0.62
+-                readonly property real step: root.coverSize * 0.16
+-                // Número impar: tantas a la izquierda como a la derecha
+-                readonly property int slots: Math.max(1, Math.min(7, count % 2 ? count : count - 1))
+-                // Desplazamiento acumulado del touchpad
+-                property real swipe: 0
++    function addToSelected() {
++        const e = cur
++        if (list.selected === 0) {
++            push(makeEntry("name", { mode: "create", files: e.files, text: "" }))
++            return
++        }
++        const name = Mpd.playlists[list.selected - 1]
++        if (name !== undefined) startOp(Mpd.addToPlaylist(name, e.files), "add")
++    }
+ 
+-                width: parent.width
+-                height: root.coverSize + 46
+-                clip: true
+-                model: Mpd.albums
+-                pathItemCount: slots
+-                preferredHighlightBegin: 0.5
+-                preferredHighlightEnd: 0.5
+-                highlightRangeMode: PathView.StrictlyEnforceRange
+-                highlightMoveDuration: 240
+-                snapMode: PathView.SnapOneItem
+-
+-                // Dos dedos (horizontal o vertical): una carátula cada ~40 px; rueda: una por paso
+-                WheelHandler {
+-                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+-                    onWheel: event => {
+-                        let d = event.pixelDelta.x !== 0 ? event.pixelDelta.x : event.pixelDelta.y
+-                        if (event.inverted) d = -d
+-                        if (d === 0) {
+-                            const a = event.angleDelta.x !== 0 ? event.angleDelta.x : event.angleDelta.y
+-                            if (a > 0) flow.decrementCurrentIndex()
+-                            else if (a < 0) flow.incrementCurrentIndex()
+-                            return
+-                        }
+-                        flow.swipe += d
+-                        while (flow.swipe >= 40) { flow.decrementCurrentIndex(); flow.swipe -= 40 }
+-                        while (flow.swipe <= -40) { flow.incrementCurrentIndex(); flow.swipe += 40 }
+-                    }
+-                }
++    function submitName() {
++        if (type !== "name" || fresh()) return
++        const e = cur
++        if (e.mode === "create") startOp(Mpd.createPlaylist(nameText, e.files), "create")
++        else startOp(Mpd.renamePlaylist(e.listName, nameText, e.expected), "rename")
++    }
+ 
+-                // Apiladas a los lados (giradas hacia el centro), la central de frente
+-                path: Path {
+-                    startX: flow.cx - flow.gap - (flow.slots / 2 - 1) * flow.step
+-                    startY: flow.cy
+-                    PathAttribute { name: "angle"; value: -60 }
+-                    PathAttribute { name: "depth"; value: 0 }
+-                    PathAttribute { name: "size"; value: 0.82 }
+-
+-                    PathLine { x: flow.cx - flow.gap; y: flow.cy }
+-                    PathPercent { value: 0.5 - 1 / flow.slots }
+-                    PathAttribute { name: "angle"; value: -60 }
+-                    PathAttribute { name: "depth"; value: 50 }
+-                    PathAttribute { name: "size"; value: 0.82 }
+-
+-                    PathLine { x: flow.cx; y: flow.cy }
+-                    PathPercent { value: 0.5 }
+-                    PathAttribute { name: "angle"; value: 0 }
+-                    PathAttribute { name: "depth"; value: 100 }
+-                    PathAttribute { name: "size"; value: 1 }
+-
+-                    PathLine { x: flow.cx + flow.gap; y: flow.cy }
+-                    PathPercent { value: 0.5 + 1 / flow.slots }
+-                    PathAttribute { name: "angle"; value: 60 }
+-                    PathAttribute { name: "depth"; value: 50 }
+-                    PathAttribute { name: "size"; value: 0.82 }
+-
+-                    PathLine { x: flow.cx + flow.gap + (flow.slots / 2 - 1) * flow.step; y: flow.cy }
+-                    PathAttribute { name: "angle"; value: 60 }
+-                    PathAttribute { name: "depth"; value: 0 }
+-                    PathAttribute { name: "size"; value: 0.82 }
+-                }
++    function openPlaying() {
++        if (Mpd.active && type !== "name" && type !== "playing") push(makeEntry("playing"))
++    }
+ 
+-                delegate: Item {
+-                    id: card
+-                    required property var modelData
+-                    required property int index
+-
+-                    width: root.coverSize
+-                    height: root.coverSize
+-                    z: PathView.depth ?? 0
+-                    scale: PathView.size ?? 1
+-                    // Giro y escala desde el borde inferior: todas apoyan en la misma línea
+-                    transformOrigin: Item.Bottom
+-
+-                    transform: Rotation {
+-                        origin.x: card.width / 2
+-                        origin.y: card.height
+-                        axis { x: 0; y: 1; z: 0 }
+-                        angle: card.PathView.angle ?? 0
+-                    }
++    // Rueda: mover la selección (en `playing`, el volumen)
++    function move(delta) {
++        switch (type) {
++        case "albums": flow.step(delta); break
++        case "playing": Levels.nudgeVolume(0.02 * delta); break
++        case "name": break
++        default: list.step(delta)
++        }
++    }
+ 
+-                    CoverArt {
+-                        anchors.fill: parent
+-                        radius: 8
+-                        source: card.modelData.cover ?? ""
+-                    }
++    function back() { pop() }
+ 
+-                    // Reflejo
+-                    Item {
+-                        y: card.height
+-                        width: card.width
+-                        height: 40
+-                        clip: true
+-
+-                        CoverArt {
+-                            width: card.width
+-                            height: card.height
+-                            radius: 8
+-                            source: card.modelData.cover ?? ""
+-                            transform: Scale { origin.y: card.height / 2; yScale: -1 }
+-                        }
++    // --- Teclado ---
++    // Un solo manejador para el popup y para la cápsula (IndicatorBar), a la que le llegan las
++    // teclas cuando el popup no las recibe
++    Keys.onPressed: event => { event.accepted = handleKey(event) }
+ 
+-                        Rectangle {
+-                            anchors.fill: parent
+-                            gradient: Gradient {
+-                                GradientStop { position: 0; color: Qt.alpha(Theme.bg, 0.5) }
+-                                GradientStop { position: 0.8; color: Theme.bg }
+-                            }
+-                        }
+-                    }
++    function handleKey(event) {
++        const ctrl = event.modifiers & Qt.ControlModifier
++        const k = event.key
++        const left = k === Qt.Key_Left || (ctrl && k === Qt.Key_H)     // Ctrl+H: izquierda
++        const right = k === Qt.Key_Right || (ctrl && k === Qt.Key_S)   // Ctrl+S: derecha
++        const up = k === Qt.Key_Up || (ctrl && k === Qt.Key_N)         // Ctrl+N: arriba
++        const down = k === Qt.Key_Down || (ctrl && k === Qt.Key_T)     // Ctrl+T: abajo
++        const enter = k === Qt.Key_Return || k === Qt.Key_Enter
++        const repeat = event.isAutoRepeat === true
++
++        if (type === "name") {
++            // Camino de reserva si las teclas llegan a la cápsula y no al campo
++            if (k === Qt.Key_Escape) { pop(); return true }
++            // Con el foco en el campo, `onAccepted` ya lo guarda: un solo camino para Enter
++            if (enter) { if (!repeat && !nameField.activeFocus) submitName(); return true }
++            if (k === Qt.Key_Backspace) { nameField.text = nameField.text.slice(0, -1); return true }
++            if (!ctrl && event.text.length === 1 && event.text >= " ") {
++                nameField.text = nameField.text + event.text
++                return true
++            }
++            return false
++        }
+ 
+-                    TapHandler {
+-                        onTapped: card.PathView.isCurrentItem ? root.openAlbum(card.index) : flow.currentIndex = card.index
+-                    }
++        if (k === Qt.Key_Space) { if (!repeat) Mpd.toggle(); return true }
++        if (k === Qt.Key_A) { if (!repeat) hold(); return true }
++        if (k === Qt.Key_P) { if (!repeat) openPlaying(); return true }
++        if (k === Qt.Key_Escape) return pop()
++
++        if (type === "albums") {
++            if (left) flow.step(-1)
++            else if (right) flow.step(1)
++            else if (enter || down) { if (!repeat) activate() }
++            else return false
++        } else if (type === "playing") {
++            if (left) Mpd.prev()
++            else if (right) Mpd.next()
++            else if (up) pop()
++            else return false
++        } else {
++            if (up) list.step(-1)
++            else if (down) list.step(1)
++            else if (left) pop()
++            else if (right || enter) { if (!repeat) activate() }
++            else return false
++        }
++        return true
++    }
++
++    // --- Dibujo ---
++    readonly property string titleText: {
++        switch (type) {
++        case "menu": return "Música"
++        case "albums": return "Cover Flow"
++        case "tracks": return cur.album.album
++        case "playlists": return "Listas"
++        case "playlist": return cur.name
++        case "playing": return "Reproduciendo"
++        case "actions": return cur.listName
++        case "addTo": return "Añadir a…"
++        case "name": return cur.mode === "create" ? "Nueva lista" : "Renombrar"
++        case "confirm": return "Confirmar"
++        }
++        return ""
++    }
++
++    Rectangle {
++        id: body
++        anchors.horizontalCenter: parent.horizontalCenter
++        width: 288
++        height: 12 + 200 + 14 + wheel.height + 16
++        radius: 22
++        color: Qt.tint(Theme.bg, Qt.alpha(Theme.text, 0.06))
++        border.width: 1
++        border.color: Theme.panelBorder
++
++        // Rueda del ratón (una muesca = un paso) y dos dedos (40 px = un paso)
++        WheelHandler {
++            property real swipe: 0
++            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
++            onWheel: event => {
++                // En `playing` la rueda hacia arriba sube el volumen; en las listas, hacia abajo avanza
++                const sign = root.type === "playing" ? -1 : 1
++                let d = event.pixelDelta.x !== 0 ? event.pixelDelta.x : event.pixelDelta.y
++                if (event.inverted) d = -d
++                if (d === 0) {
++                    const a = event.angleDelta.x !== 0 ? event.angleDelta.x : event.angleDelta.y
++                    if (a > 0) root.move(-sign)
++                    else if (a < 0) root.move(sign)
++                    return
+                 }
++                swipe += d
++                while (swipe >= 40) { root.move(-sign); swipe -= 40 }
++                while (swipe <= -40) { root.move(sign); swipe += 40 }
+             }
++        }
+ 
+-            // Álbum y artista de la carátula central
+-            Column {
+-                id: albumInfo
+-                anchors.top: flow.bottom
+-                anchors.topMargin: 6
++        // Pantalla
++        Rectangle {
++            id: screen
++            x: 12
++            y: 12
++            width: 264
++            height: 200
++            radius: 8
++            color: Theme.bg
++            border.width: 1
++            border.color: Theme.panelBorder
++            clip: true
++
++            // Cabecera: título y símbolo de play/pausa (abre `playing`)
++            Rectangle {
++                id: header
+                 width: parent.width
+-                spacing: 3
+-
+-                readonly property var current: Mpd.albums[flow.currentIndex] ?? null
++                height: 22
++                color: Theme.surface
+ 
+                 Text {
+-                    width: parent.width
+-                    horizontalAlignment: Text.AlignHCenter
+-                    text: albumInfo.current?.album ?? ""
++                    anchors.left: parent.left
++                    anchors.leftMargin: 8
++                    anchors.right: statusIcon.left
++                    anchors.rightMargin: 6
++                    anchors.verticalCenter: parent.verticalCenter
++                    text: root.titleText
+                     color: Theme.text
+                     font.family: Theme.font
+-                    font.pixelSize: 13
++                    font.pixelSize: 11
+                     font.bold: true
+                     elide: Text.ElideRight
+                 }
+ 
+-                Text {
+-                    width: parent.width
+-                    horizontalAlignment: Text.AlignHCenter
+-                    text: (albumInfo.current?.artist ?? "") + "  ·  " + (albumInfo.current?.tracks.length ?? 0) + " CANCIONES"
+-                    color: Theme.muted
++                CenteredText {
++                    id: statusIcon
++                    anchors.right: parent.right
++                    anchors.rightMargin: 8
++                    visible: Mpd.active
++                    text: String.fromCodePoint(Mpd.playing ? 0xF040A : 0xF03E4)   // nf-md-play / pause
++                    color: statusArea.containsMouse ? Theme.highlight : root.type === "playing" ? Theme.aqua : Theme.text
+                     font.family: Theme.font
+-                    font.pixelSize: 9
+-                    font.letterSpacing: 1
+-                    elide: Text.ElideRight
++                    font.pixelSize: 12
+                 }
+-            }
+-        }
+ 
+-        // --- Canciones del álbum ---
+-        Column {
+-            width: parent.width
+-            spacing: 10
+-            visible: Mpd.available && root.view === "tracks" && root.album !== null
++                MouseArea {
++                    id: statusArea
++                    anchors.right: parent.right
++                    width: 32
++                    height: parent.height
++                    enabled: Mpd.active
++                    hoverEnabled: true
++                    cursorShape: Qt.PointingHandCursor
++                    onClicked: root.openPlaying()
++                }
++            }
+ 
+-            Row {
++            Item {
++                id: content
++                y: 22
+                 width: parent.width
+-                spacing: 10
++                height: 178
+ 
+-                PillButton {
+-                    id: backToAlbums
+-                    anchors.verticalCenter: parent.verticalCenter
+-                    label: "‹ ÁLBUMES"
+-                    onClicked: root.view = "albums"
++                CoverFlow {
++                    id: flow
++                    width: parent.width
++                    visible: root.type === "albums" && root.albumMessage === ""
++                    model: Mpd.albums
++                    onActivated: root.activate()
++                    onHeld: root.hold()
++                    onCurrentKeyChanged: if (root.type === "albums") root.cur.albumKey = currentKey
++                }
++
++                IpodList {
++                    id: list
++                    anchors.fill: parent
++                    visible: ["menu", "tracks", "playlists", "playlist", "actions", "addTo"].indexOf(root.type) >= 0
++                             || (root.type === "confirm")
++                    height: root.type === "confirm" ? 48 : parent.height
++                    anchors.topMargin: root.type === "confirm" ? 90 : 0
++                    model: root.rows
++                    emptyText: root.emptyText
++                    onActivated: root.activate()
++                    onHeld: root.hold()
++                    onSelectedChanged: {
++                        if (root.cur.selected !== selected) root.cur.selected = selected
++                        if (root.cur.type === "playlists") root.cur.selName = Mpd.playlists[selected] ?? ""
++                    }
+                 }
+ 
++                // Mensaje que sustituye al cover flow
+                 Text {
+-                    anchors.verticalCenter: parent.verticalCenter
+-                    width: parent.width - backToAlbums.width - parent.spacing
+-                    text: root.album?.album ?? ""
+-                    color: Theme.text
++                    anchors.centerIn: parent
++                    width: parent.width - 24
++                    visible: root.type === "albums" && root.albumMessage !== ""
++                    text: root.albumMessage
++                    color: Theme.muted
+                     font.family: Theme.font
+-                    font.pixelSize: 12
+-                    font.bold: true
+-                    elide: Text.ElideRight
++                    font.pixelSize: 10
++                    horizontalAlignment: Text.AlignHCenter
++                    wrapMode: Text.WordWrap
+                 }
+-            }
+ 
+-            ListView {
+-                id: tracks
+-                width: parent.width
+-                height: Math.min(contentHeight, 6 * (34 + spacing))
+-                spacing: 4
+-                clip: true
+-                boundsBehavior: Flickable.StopAtBounds
+-                model: root.album?.tracks ?? []
++                // Reproduciendo
++                Item {
++                    anchors.fill: parent
++                    visible: root.type === "playing"
+ 
+-                delegate: Rectangle {
+-                    id: row
+-                    required property var modelData
+-                    required property int index
+-                    readonly property bool playingThis: Mpd.active && Mpd.current.file === modelData.file
++                    // Clic derecho en la carátula o el texto: añadir a una lista (el izquierdo y
++                    // la barra de tiempo no se tocan)
++                    TapHandler {
++                        acceptedButtons: Qt.RightButton
++                        onTapped: root.hold()
++                    }
+ 
+-                    readonly property bool marked: rowHover.hovered || index === root.selected
++                    CoverArt {
++                        id: playingCover
++                        x: 12
++                        y: 12
++                        width: 96
++                        height: 96
++                        radius: 8
++                        source: Mpd.currentCover
++                    }
+ 
+-                    width: tracks.width
+-                    height: 34
+-                    radius: 10
+-                    color: marked ? Qt.tint(Theme.bg, Qt.alpha(Theme.highlight, 0.08)) : Theme.bg
+-                    border.width: 1
+-                    border.color: marked ? Theme.highlight : playingThis ? Theme.aqua : Theme.panelBorder
++                    Column {
++                        anchors.left: playingCover.right
++                        anchors.leftMargin: 12
++                        anchors.right: parent.right
++                        anchors.rightMargin: 12
++                        anchors.verticalCenter: playingCover.verticalCenter
++                        spacing: 4
++
++                        Text {
++                            width: parent.width
++                            text: Mpd.active ? Mpd.current.title : "Nada en reproducción"
++                            color: Theme.text
++                            font.family: Theme.font
++                            font.pixelSize: 12
++                            font.bold: true
++                            wrapMode: Text.WordWrap
++                            maximumLineCount: 2
++                            elide: Text.ElideRight
++                        }
++                        Text {
++                            width: parent.width
++                            text: Mpd.current.artist
++                            visible: text !== ""
++                            color: Theme.aqua
++                            font.family: Theme.font
++                            font.pixelSize: 10
++                            elide: Text.ElideRight
++                        }
++                        Text {
++                            width: parent.width
++                            text: Mpd.current.album
++                            visible: text !== ""
++                            color: Theme.muted
++                            font.family: Theme.font
++                            font.pixelSize: 10
++                            elide: Text.ElideRight
++                        }
++                    }
+ 
+-                    Behavior on border.color { ColorAnimation { duration: 120 } }
++                    TimeBar {
++                        anchors.left: parent.left
++                        anchors.right: parent.right
++                        anchors.margins: 12
++                        y: 130
++                        visible: Mpd.duration > 0
++                        position: Mpd.elapsed
++                        length: Mpd.duration
++                        canSeek: true
++                        onSeek: f => Mpd.seek(f)
++                    }
++                }
+ 
+-                    HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
+-                    TapHandler { onTapped: root.play(row.index) }
++                // Nombre de la lista
++                Item {
++                    anchors.fill: parent
++                    visible: root.type === "name"
+ 
+                     Text {
+-                        id: number
+-                        anchors.verticalCenter: parent.verticalCenter
+                         x: 12
+-                        width: 18
+-                        text: row.modelData.track > 0 ? row.modelData.track : row.index + 1
+-                        color: row.playingThis ? Theme.aqua : Theme.muted
++                        y: 16
++                        text: "NOMBRE DE LA LISTA"
++                        color: Theme.muted
+                         font.family: Theme.font
+                         font.pixelSize: 9
++                        font.letterSpacing: 1
+                     }
+ 
+-                    Text {
+-                        anchors.verticalCenter: parent.verticalCenter
+-                        anchors.left: number.right
+-                        anchors.leftMargin: 6
+-                        anchors.right: time.left
+-                        anchors.rightMargin: 8
+-                        text: row.modelData.title
+-                        color: row.playingThis ? Theme.aqua : Theme.text
+-                        font.family: Theme.font
+-                        font.pixelSize: 11
+-                        elide: Text.ElideRight
++                    Rectangle {
++                        x: 12
++                        y: 36
++                        width: parent.width - 24
++                        height: 30
++                        radius: 6
++                        color: Theme.bg
++                        border.width: 1
++                        border.color: nameField.activeFocus ? Theme.accent : Theme.panelBorder
++
++                        TextInput {
++                            id: nameField
++                            enabled: root.type === "name"
++                            anchors.fill: parent
++                            anchors.leftMargin: 8
++                            anchors.rightMargin: 8
++                            verticalAlignment: TextInput.AlignVCenter
++                            maximumLength: 60
++                            clip: true
++                            color: Theme.text
++                            selectionColor: Theme.accent
++                            selectedTextColor: Theme.bg
++                            font.family: Theme.font
++                            font.pixelSize: 12
++                            onTextChanged: root.nameText = text
++                            onAccepted: root.submitName()
++                        }
+                     }
+ 
+                     Text {
+-                        id: time
+-                        anchors.verticalCenter: parent.verticalCenter
+-                        anchors.right: parent.right
+-                        anchors.rightMargin: 12
+-                        text: row.modelData.time
++                        x: 12
++                        y: 78
++                        width: parent.width - 24
++                        text: "Enter guarda · Esc cancela"
+                         color: Theme.muted
+                         font.family: Theme.font
+-                        font.pixelSize: 9
++                        font.pixelSize: 10
+                     }
+                 }
++
++                // Pregunta de confirmación
++                Text {
++                    x: 12
++                    y: 20
++                    width: parent.width - 24
++                    visible: root.type === "confirm"
++                    text: "¿Borrar «" + (root.cur.listName ?? "") + "»?"
++                    color: Theme.text
++                    font.family: Theme.font
++                    font.pixelSize: 12
++                    font.bold: true
++                    wrapMode: Text.WordWrap
++                    maximumLineCount: 3
++                    elide: Text.ElideRight
++                }
+             }
+-        }
+ 
+-        // --- Reproduciendo ---
+-        Column {
+-            width: parent.width
+-            spacing: 12
+-            visible: Mpd.available && root.view === "playing"
++            // Aviso de Mpd (3 s desde que se ve)
++            Rectangle {
++                anchors.left: parent.left
++                anchors.right: parent.right
++                anchors.bottom: parent.bottom
++                height: 26
++                visible: root.active && Mpd.notice.text !== ""
++                color: Mpd.notice.error ? Theme.error : Theme.success
+ 
+-            PillButton {
+-                label: "‹ ÁLBUMES"
+-                onClicked: root.view = "albums"
++                Text {
++                    anchors.fill: parent
++                    anchors.leftMargin: 8
++                    anchors.rightMargin: 8
++                    verticalAlignment: Text.AlignVCenter
++                    text: Mpd.notice.text
++                    color: Theme.bg
++                    font.family: Theme.font
++                    font.pixelSize: 10
++                    elide: Text.ElideRight
++                }
+             }
+ 
+-            ReflectedCover {
+-                anchors.horizontalCenter: parent.horizontalCenter
+-                size: 200
+-                source: Mpd.currentCover
+-                title: Mpd.current.title
+-                subtitle: [Mpd.current.album, Mpd.current.artist].filter(t => t !== "").join("  ·  ")
++            // 3 s desde que se ve: corre solo con la vista activa y un aviso pendiente (se
++            // gestiona con start/stop desde `syncNoticeTimer`, sin enlazar `running`)
++            Timer {
++                id: noticeTimer
++                interval: 3000
++                onTriggered: Mpd.clearNotice()
+             }
+ 
+-            TimeBar {
+-                width: parent.width
+-                visible: Mpd.duration > 0
+-                position: Mpd.elapsed
+-                length: Mpd.duration
+-                canSeek: true
+-                onSeek: f => Mpd.seek(f)
++            Connections {
++                target: Mpd
++                function onNoticeChanged() { root.syncNoticeTimer() }
+             }
++        }
+ 
+-            PlayerControls {
+-                anchors.horizontalCenter: parent.horizontalCenter
+-                playing: Mpd.playing
+-                onPrevious: Mpd.prev()
+-                onToggle: Mpd.toggle()
+-                onNext: Mpd.next()
+-            }
++        IpodWheel {
++            id: wheel
++            x: (parent.width - width) / 2
++            y: 12 + 200 + 14
++            width: 170
++            height: 170
++
++            onStep: delta => root.move(delta)
++            onMenu: root.back()
++            onPrevious: Mpd.prev()
++            onNext: Mpd.next()
++            onPlayPause: Mpd.toggle()
++            onCenter: root.activate()
++            onCenterHeld: root.hold()
+         }
+     }
+ }
+diff --git b/quickshell/.config/quickshell/scripts/mpd-listas.sh b/quickshell/.config/quickshell/scripts/mpd-listas.sh
+new file mode 100755
+index 0000000..db8c5cd
+--- /dev/null
++++ b/quickshell/.config/quickshell/scripts/mpd-listas.sh
+@@ -0,0 +1,342 @@
++#!/usr/bin/env bash
++# Sustituye la cola de MPD y edita listas de reproducción con mpc (lo llama Mpd.qml).
++#
++# Uso:
++#   mpd-listas.sh reproducir <índice desde 0>        archivos por la entrada estándar
++#   mpd-listas.sh crear <nombre>                      archivos que se añaden
++#   mpd-listas.sh anadir <nombre>                     archivos que se añaden
++#   mpd-listas.sh renombrar <nombre> <nuevo>          contenido esperado de la lista
++#   mpd-listas.sh borrar <nombre>                     contenido esperado de la lista
++#   mpd-listas.sh quitar <nombre> <pos>...            contenido esperado (posiciones desde 1)
++#
++# Los archivos viajan por la entrada estándar, uno por línea; los nombres, como argumentos
++# tras `--` (sin él, un nombre como `-x` se leería como opción). Cada mpc lleva su plazo de 5 s.
++#
++# Códigos de salida:
++#   0 bien                     2 argumentos o nombre no válidos      3 MPD no responde
++#   10 ya existe               11 no existe                          12 la lista cambió
++#   13 añadido en parte (imprime "X Y": añadidas y pedidas)         14 no se añadió nada
++#   15 resultado desconocido   16 suena lo nuevo pero la cola vieja no se borró
++#   17 no se pudo reproducir y la cola quedó como estaba
++#   18 no se pudo reproducir ni deshacer (otro cliente tocó la cola)
++#
++# No usa `mpc load` (omite en silencio los archivos que faltan y desplaza la posición) ni
++# `mpc clear` (vaciaría la cola antes de saber si lo nuevo cabe).
++
++set -u
++
++# mpc con plazo; MPD_HOST y MPD_PORT del entorno los respeta mpc
++mp() { timeout 5 mpc "$@"; }
++
++salir() { exit "$1"; }
++
++# Archivos de la entrada estándar, uno por línea y sin líneas vacías
++entrada=()
++leer_entrada() {
++    local l
++    while IFS= read -r l || [ -n "$l" ]; do
++        [ -n "$l" ] && entrada+=("$l")
++    done
++}
++
++# Recorta espacios y rechaza vacío, "/", saltos de línea y más de 60 caracteres.
++# Deja el resultado en $nombre_limpio.
++nombre_limpio=""
++validar_nombre() {
++    local n="$1"
++    n="${n#"${n%%[![:space:]]*}"}"
++    n="${n%"${n##*[![:space:]]}"}"
++    [ -n "$n" ] || return 1
++    case "$n" in *"/"* | *$'\n'* | *$'\r'*) return 1 ;; esac
++    [ "${#n}" -le 60 ] || return 1
++    nombre_limpio="$n"
++}
++
++# Nombre de una lista que ya existe (la pudo crear otro cliente): va tal cual, solo no vacío.
++# Deja el resultado en $nombre_limpio.
++nombre_existente() {
++    [ -n "$1" ] || return 1
++    nombre_limpio="$1"
++}
++
++# MPD debe responder antes de empezar
++comprobar_mpd() { mp status >/dev/null 2>&1 || salir 3; }
++
++# Nombres de las listas guardadas, uno por línea; devuelve 1 si mpc falla
++nombres() { mp lsplaylists 2>/dev/null; }
++
++# ¿Existe la lista $1? 0 sí, 1 no, 3 MPD no responde (comparación exacta de línea)
++existe_lista() {
++    local salida l
++    salida=$(nombres) || return 3
++    while IFS= read -r l; do
++        [ "$l" = "$1" ] && return 0
++    done <<<"$salida"
++    return 1
++}
++
++# Archivos de la lista $1 en $contenido (array); devuelve 1 si no se pudo leer
++contenido=()
++leer_lista() {
++    local salida l
++    contenido=()
++    salida=$(mp -f '%file%' playlist -- "$1" 2>/dev/null) || return 1
++    while IFS= read -r l; do
++        [ -n "$l" ] && contenido+=("$l")
++    done <<<"$salida"
++    return 0
++}
++
++# ¿Son iguales los arrays $contenido y $entrada?
++contenido_igual_entrada() {
++    [ "${#contenido[@]}" -eq "${#entrada[@]}" ] || return 1
++    local i
++    for ((i = 0; i < ${#entrada[@]}; i++)); do
++        [ "${contenido[$i]}" = "${entrada[$i]}" ] || return 1
++    done
++    return 0
++}
++
++# --- reproducir -------------------------------------------------------------------------
++# Cola como "id<TAB>archivo" por línea en $cola_texto; devuelve 1 si mpc falla
++cola_texto=""
++leer_cola() {
++    cola_texto=$(mp -f '%id%	%file%' playlist 2>/dev/null) || return 1
++}
++
++reproducir() {
++    local indice="$1"
++    [[ "$indice" =~ ^[0-9]+$ ]] || salir 2
++    [ "${#entrada[@]}" -gt 0 ] || salir 2
++    [ "$indice" -lt "${#entrada[@]}" ] || salir 2
++    comprobar_mpd
++
++    # 1. Cola actual (V canciones)
++    leer_cola || salir 3
++    local vieja="$cola_texto" v=0
++    [ -n "$vieja" ] && v=$(printf '%s\n' "$vieja" | wc -l)
++    local n="${#entrada[@]}"
++
++    # 2. Añadir al final por la entrada estándar
++    local rc_add=0
++    printf '%s\n' "${entrada[@]}" | mp add >/dev/null 2>&1 || rc_add=$?
++
++    # 3. La cola debe ser la vieja (mismos ids) seguida de los archivos pedidos; si add
++    #    falló se admite un principio de ellos
++    local intermedia
++    if ! leer_cola; then
++        # No se puede comprobar: no se reproduce ni se borra nada
++        salir 18
++    fi
++    intermedia="$cola_texto"
++    local -a lineas=()
++    [ -n "$intermedia" ] && mapfile -t lineas <<<"$intermedia"
++    local total="${#lineas[@]}" i
++    [ "$total" -ge "$v" ] || salir 18
++    # Las V primeras, idénticas a la cola vieja
++    local prefijo=""
++    if [ "$v" -gt 0 ]; then
++        prefijo=$(printf '%s\n' "${lineas[@]:0:v}")
++        [ "$prefijo" = "$vieja" ] || salir 18
++    fi
++    local nuevas=$((total - v))
++    if [ "$rc_add" -eq 0 ]; then
++        [ "$nuevas" -eq "$n" ] || salir 18
++    else
++        [ "$nuevas" -le "$n" ] || salir 18
++    fi
++    for ((i = 0; i < nuevas; i++)); do
++        [ "${lineas[$((v + i))]#*$'\t'}" = "${entrada[$i]}" ] || salir 18
++    done
++
++    # Falló add: se deshace lo añadido (la cola sigue idéntica a la del paso 3)
++    if [ "$rc_add" -ne 0 ]; then
++        deshacer "$v" "$total" "$intermedia" "$vieja" && salir 17
++        salir 18
++    fi
++
++    # 4. Reproducir (mpc cuenta desde 1)
++    if ! mp play "$((v + indice + 1))" >/dev/null 2>&1; then
++        deshacer "$v" "$total" "$intermedia" "$vieja" && salir 17
++        salir 18
++    fi
++
++    # 5. Borrar las V viejas si la cola sigue idéntica a la del paso 3
++    if [ "$v" -gt 0 ]; then
++        leer_cola || salir 16
++        [ "$cola_texto" = "$intermedia" ] || salir 16
++        local -a pos=()
++        for ((i = v; i >= 1; i--)); do pos+=("$i"); done
++        # Entre la lectura de la cola y `del` quedan unos milisegundos en los que otro cliente
++        # podría tocarla (mpc solo borra por posición): se acepta, pero el resultado se comprueba
++        mp del "${pos[@]}" >/dev/null 2>&1 || salir 16
++        # Debe quedar exactamente la parte nueva de la cola intermedia (ids y archivos)
++        local nueva
++        nueva=$(printf '%s\n' "${lineas[@]:v}")
++        leer_cola || salir 16
++        [ "$cola_texto" = "$nueva" ] || salir 16
++    fi
++    salir 0
++}
++
++# Borra las posiciones v+1..total si la cola sigue idéntica a $3 (queda como estaba) y comprueba
++# que queda la cola vieja $4. Devuelve 0 si lo consiguió (o no había nada que borrar).
++deshacer() {
++    local v="$1" total="$2" esperada="$3" vieja="$4" i
++    [ "$total" -gt "$v" ] || return 0
++    leer_cola || return 1
++    [ "$cola_texto" = "$esperada" ] || return 1
++    local -a pos=()
++    for ((i = total; i > v; i--)); do pos+=("$i"); done
++    # Misma ventana que en el paso 5 entre la lectura y `del`
++    mp del "${pos[@]}" >/dev/null 2>&1 || return 1
++    # Debe quedar exactamente la cola vieja (ids y archivos)
++    leer_cola || return 1
++    [ "$cola_texto" = "$vieja" ]
++}
++
++# --- Escritura de listas ----------------------------------------------------------------
++# Compara la lista $1 con antes (array global $antes) + entrada tras un addplaylist cuyo
++# código fue $2, y sale con el código que toca.
++antes=()
++resultado_anadir() {
++    local nombre="$1" rc="$2" i
++    local pedidos="${#entrada[@]}"
++    if ! leer_lista "$nombre"; then
++        # La lista no se puede leer: si era nueva, el orden falló y no existe, no se añadió nada
++        if [ "${#antes[@]}" -eq 0 ] && [ "$rc" -ne 0 ]; then
++            local r=0
++            existe_lista "$nombre" || r=$?
++            [ "$r" -eq 1 ] && salir 14
++        fi
++        salir 15
++    fi
++    local na="${#antes[@]}" nc="${#contenido[@]}"
++    # Lo anterior debe seguir intacto
++    [ "$nc" -ge "$na" ] || salir 15
++    for ((i = 0; i < na; i++)); do
++        [ "${contenido[$i]}" = "${antes[$i]}" ] || salir 15
++    done
++    local nuevos=$((nc - na))
++    [ "$nuevos" -le "$pedidos" ] || salir 15
++    for ((i = 0; i < nuevos; i++)); do
++        [ "${contenido[$((na + i))]}" = "${entrada[$i]}" ] || salir 15
++    done
++    if [ "$nuevos" -eq "$pedidos" ]; then salir 0; fi
++    # El orden falló y no está todo
++    [ "$rc" -ne 0 ] || salir 15
++    if [ "$nuevos" -eq 0 ]; then salir 14; fi
++    printf '%s %s\n' "$nuevos" "$pedidos"
++    salir 13
++}
++
++anadir_archivos() {
++    local nombre="$1" rc=0
++    printf '%s\n' "${entrada[@]}" | mp addplaylist -- "$nombre" >/dev/null 2>&1 || rc=$?
++    resultado_anadir "$nombre" "$rc"
++}
++
++crear() {
++    validar_nombre "${1-}" || salir 2
++    local nombre="$nombre_limpio" r=0
++    [ "${#entrada[@]}" -gt 0 ] || salir 2
++    comprobar_mpd
++    existe_lista "$nombre" || r=$?
++    [ "$r" -eq 0 ] && salir 10
++    [ "$r" -eq 3 ] && salir 3
++    antes=()
++    anadir_archivos "$nombre"
++}
++
++anadir() {
++    nombre_existente "${1-}" || salir 2
++    local nombre="$nombre_limpio" r=0
++    [ "${#entrada[@]}" -gt 0 ] || salir 2
++    comprobar_mpd
++    existe_lista "$nombre" || r=$?
++    [ "$r" -eq 1 ] && salir 11
++    [ "$r" -eq 3 ] && salir 3
++    leer_lista "$nombre" || salir 15
++    antes=("${contenido[@]}")
++    anadir_archivos "$nombre"
++}
++
++# Comprueba que la lista $1 existe y que su contenido es la entrada; si no, sale con 11 o 12
++comprobar_contenido() {
++    local r=0
++    existe_lista "$1" || r=$?
++    [ "$r" -eq 1 ] && salir 11
++    [ "$r" -eq 3 ] && salir 3
++    leer_lista "$1" || salir 15
++    contenido_igual_entrada || salir 12
++}
++
++renombrar() {
++    nombre_existente "${1-}" || salir 2
++    local nombre="$nombre_limpio"
++    validar_nombre "${2-}" || salir 2
++    local nuevo="$nombre_limpio" r=0
++    comprobar_mpd
++    existe_lista "$nuevo" || r=$?
++    [ "$r" -eq 0 ] && salir 10
++    [ "$r" -eq 3 ] && salir 3
++    comprobar_contenido "$nombre"
++    mp renplaylist -- "$nombre" "$nuevo" >/dev/null 2>&1 || salir 15
++    salir 0
++}
++
++borrar() {
++    nombre_existente "${1-}" || salir 2
++    local nombre="$nombre_limpio"
++    comprobar_mpd
++    comprobar_contenido "$nombre"
++    mp rm -- "$nombre" >/dev/null 2>&1 || salir 15
++    salir 0
++}
++
++quitar() {
++    nombre_existente "${1-}" || salir 2
++    local nombre="$nombre_limpio"
++    shift
++    [ "$#" -gt 0 ] || salir 2
++    local p
++    for p in "$@"; do
++        [[ "$p" =~ ^[1-9][0-9]*$ ]] || salir 2
++    done
++    # De mayor a menor y sin repetidas: delplaylist borra en el orden recibido y las
++    # posiciones siguientes se desplazan
++    local -a pos
++    mapfile -t pos < <(printf '%s\n' "$@" | sort -rnu)
++    [ "${pos[0]}" -le "${#entrada[@]}" ] || salir 2
++    comprobar_mpd
++    comprobar_contenido "$nombre"
++    mp delplaylist -- "$nombre" "${pos[@]}" >/dev/null 2>&1 || salir 15
++    # Debe quedar la lista esperada sin esas posiciones
++    leer_lista "$nombre" || salir 15
++    local -a restante=()
++    local i quitada q
++    for ((i = 0; i < ${#entrada[@]}; i++)); do
++        quitada=0
++        for q in "${pos[@]}"; do
++            [ "$q" -eq "$((i + 1))" ] && quitada=1
++        done
++        [ "$quitada" -eq 0 ] && restante+=("${entrada[$i]}")
++    done
++    entrada=("${restante[@]}")
++    contenido_igual_entrada || salir 15
++    salir 0
++}
++
++orden="${1-}"
++[ "$#" -gt 0 ] && shift
++leer_entrada
++
++case "$orden" in
++    reproducir) reproducir "${1-}" ;;
++    crear) crear "$@" ;;
++    anadir) anadir "$@" ;;
++    renombrar) renombrar "$@" ;;
++    borrar) borrar "$@" ;;
++    quitar) quitar "$@" ;;
++    *) salir 2 ;;
++esac
+diff --git a/quickshell/CLAUDE.md b/quickshell/CLAUDE.md
+index b4d0480..7883a41 100644
+--- a/quickshell/CLAUDE.md
++++ b/quickshell/CLAUDE.md
+@@ -48,8 +48,10 @@ caliente; ver la habilidad `validar-cambios`).
+ - Singleton `Levels.qml`: volumen y silencio del sink por defecto de PipeWire (con `PwObjectTracker`), brillo leído de `/sys/class/backlight/intel_backlight` y escrito con `brightnessctl` (sin lanzar un proceso por evento: mientras hay uno en marcha se guarda el último valor pedido en `target`, que es el que se muestra, y se aplica al terminar), y el aviso (`Levels.osd`; `Levels.show(kind, duration)` acepta la duración). sysfs no avisa de cambios, así que las teclas de brillo de `keybinds.lua` llaman a `qs ipc call indicators brightness` tras `brightnessctl`; el volumen no lo necesita (PipeWire avisa solo).
+ - Alerta `media`: al empezar una pista o reanudar la reproducción, la cápsula muestra 4 s carátula, título y "ARTISTA · APP" (punto aqua). Sin alerta al arrancar; `qs ipc call indicators media` la muestra a mano. Las notificaciones van con `margins.top: 50` para quedar debajo.
+ - Singleton `Media.qml` (MPRIS): `Media.player` es el último reproductor que empezó a sonar (`Instantiator` sobre `Mpris.players`), si sigue sonando; si no, cualquiera que suene. Los navegadores mandan el título al instante pero la carátula segundos después (la descargan y la guardan en `~/.config/zen/firefox-mpris/`), así que una pista solo está lista (`Media.ready`) cuando su carátula nueva ha cargado (un `Image` de precarga dentro del singleton) o tras `artTimeout` (2 s) sin carátula; la interfaz usa `Media.cover`, `shownTitle`, `shownArtist` y `shownApp`, que cambian todos juntos al quedar lista, nunca `title`/`art` directamente. Los reproductores borran la carátula anterior al escribir la nueva (mpd-mpris en `/tmp/mpd_mpris`, Zen en `~/.config/zen/firefox-mpris`) y las vistas la piden a otro tamaño que la precarga, así que la vuelven a leer del disco: por eso `Media.cover` apunta a una copia en `$XDG_RUNTIME_DIR/quickshell-media/cover-N` (se guardan las dos últimas); `sourceArt` es la URL original.
+-- Reproductor MPD: `SUPER + M` (`qs ipc call indicators music`: la señal `Levels.mediaRequested` la atiende la `IndicatorBar` del monitor enfocado, que abre o cierra `MediaPanel` con `openTab("mpd")`). Pestaña MPD de `MediaCard` → `MpdView.qml` con tres vistas (`albums`: cover flow con `PathView` como `ThemePicker`, rueda y dos dedos; `tracks`: canciones del álbum, clic reproduce; `playing`: `ReflectedCover`, `TimeBar`, `PlayerControls`). Teclas en un único `handleKey()` (como el foco Dvorak): álbumes ←/→ o Ctrl+H/Ctrl+S y Enter; canciones ↑/↓ o Ctrl+N/Ctrl+T, Enter reproduce, Esc o ← vuelve; reproduciendo Espacio pausa, ←/→ cambian de canción. `IndicatorBar` tiene teclado `OnDemand` fijo (lo recibe al pulsarla; sin él Hyprland no se lo da al popup) y reenvía las teclas que le lleguen a ella (`mediaPanel.handleKey`).
+-- Singleton `Mpd.qml`, todo con `mpc`: biblioteca con `mpc listall -f` (campos separados por tabulador; agrupada por albumartist/artist + álbum), estado con `mpc status`/`mpc current -f` y `mpc idleloop player playlist database` (solo se arranca cuando `mpc status` responde, comprobado vía `sh` para no ensuciar el log si MPD no está), reproducción de un álbum por archivos (`mpc clear`, `mpc add` por stdin, `mpc play N`). Carátulas: `cover|folder|front.(jpg|png)` de la carpeta o la incrustada extraída con ffmpeg a `~/.cache/mpd-covers/<md5>.jpg`. Música en `~/Música`; servicios de usuario `mpd` y `mpd-mpris` (ver el paquete `mpd` en el `CLAUDE.md` raíz).
++- Reproductor MPD: `SUPER + M` (`qs ipc call indicators music`: la señal `Levels.mediaRequested` la atiende la `IndicatorBar` del monitor enfocado, que abre o cierra `MediaPanel` con `openTab("mpd")`). Pestaña MPD de `MediaCard` (360 px de ancho para las dos pestañas) → `MpdView.qml`, un iPod Classic: cuerpo de 288 px con pantalla de 264 × 200 (cabecera de 22 con título y símbolo de play/pausa, que abre `playing`) y rueda de 170. Solo dos opciones en el menú: Cover Flow y Listas de reproducción. La vista guarda una pila de pantallas (`menu`, `albums`, `tracks`, `playlists`, `playlist`, `playing`, `actions`, `addTo`, `name`, `confirm`; entrar apila, MENU desapila; al mostrarse `[menu, playing]` si suena algo). Los objetivos de una acción (archivos, nombre de lista, posiciones y contenido esperado) se copian en la entrada al abrirla; la vista solo cambia de pantalla cuando `Mpd.finished(id, true)` es de la operación que ella inició y la entrada sigue arriba. Un `gone` de la lista abierta devuelve a `playlists`, salvo mientras hay una operación en curso (renombrar o borrar lo provocan). La rueda (`WheelHandler` en el cuerpo: 40 px del touchpad o una muesca por paso; en `playing` ajusta el volumen con `Levels.nudgeVolume`), el ratón y el teclado se traducen en `MpdView`; `IpodWheel`, `CoverFlow` e `IpodList` solo pintan y emiten señales. Teclas en un único `handleKey()` (como el foco Dvorak): ↑/↓ o Ctrl+N/Ctrl+T mueven en listas; ←/→ o Ctrl+H/Ctrl+S: carátula (cover flow), canción anterior/siguiente (`playing`) o atrás/entrar (listas); Enter es el centro, Esc es MENU (en `menu` no hace nada), Espacio pausa, `A` (o mantener el centro / clic derecho, también en la carátula y el texto de `playing`) acciones, `P` reproduciendo. En `name` las letras no son atajos: el `TextInput` recibe el foco, y `handleKey` escribe `event.text` (sin teclas muertas) si las teclas llegan a la cápsula. `IndicatorBar` tiene teclado `OnDemand` fijo (lo recibe al pulsarla; sin él Hyprland no se lo da al popup) y reenvía las teclas que le lleguen a ella (`mediaPanel.handleKey`).
++- Piezas del iPod: `IpodWheel` (anillo: `step(±1)` cada 20°, 8° de tolerancia para un toque; centro con `centerHeld` a los 500 ms; la lógica está en `down/move/up`, probable sin ratón), `CoverFlow` (el `PathView` de `ThemePicker` con `currentKey`, que conserva el álbum elegido cuando se recarga el modelo) e `IpodList` (filas de 24 px, selección en `Theme.accent`, `step` sin dar la vuelta).
++- Singleton `Mpd.qml`, todo con `mpc`: biblioteca con `mpc listall -f` (campos separados por tabulador; agrupada por albumartist/artist + álbum; `libraryState` y el índice `byFile`; solo se publica si `mpc` termina con código 0, un fallo conserva `albums`), estado con `mpc status`/`mpc current -f` y `mpc idleloop player playlist database stored_playlist` (solo se arranca cuando `mpc status` responde; que `idle` termine cuenta como desconexión y al recuperarla se releen biblioteca, nombres y lista abierta). Listas: `playlists`, `playlist` (`{ name, state, tracks }`, con `missing` para lo que ya no está en la biblioteca), `openPlaylist`/`closePlaylist`, y `viewer`/`attachViewer`/`detachViewer` (hay una vista por monitor: solo la última activada apaga `watching` y cierra la lista). Escritura: una operación a la vez con `scripts/mpd-listas.sh` (`playAlbum`, `playPlaylist`, `createPlaylist`, `addToPlaylist`, `renamePlaylist`, `removePlaylist`, `removeTracks`; devuelven un id o -1, `finished(id, ok)`, `busy`, `notice`; plazo de seguridad de 30 s). Carátulas: `cover|folder|front.(jpg|png)` de la carpeta o la incrustada extraída con ffmpeg a `~/.cache/mpd-covers/<md5>.jpg`. Música en `~/Música`; servicios de usuario `mpd` y `mpd-mpris` (ver el paquete `mpd` en el `CLAUDE.md` raíz).
++- `scripts/mpd-listas.sh` (archivos por la entrada estándar, nombres como argumentos tras `--`, cada `mpc` con `timeout 5`; códigos de salida en su cabecera): `reproducir` no vacía la cola hasta que lo nuevo está dentro y sonando (lee la cola, añade, comprueba que es la vieja más lo pedido, `play`, y borra solo las viejas si la cola sigue idéntica; si algo no cuadra no borra nada). No se usa `mpc load` (omite en silencio los archivos que faltan y la posición se desplaza) ni `mpc clear` (vaciaría la cola antes de saber si lo nuevo cabe). Crear, añadir, renombrar, borrar y quitar comprueban antes el estado (nombre libre o existente, contenido idéntico al que se veía) y `quitar` pasa las posiciones de mayor a menor. Los nombres de listas existentes van tal cual (los creó quizá otro cliente); solo el nombre nuevo se recorta y valida (sin «/», máximo 60). Pruebas: MPD aislado (puerto 6699, salida nula) con `MPD_HOST`/`MPD_PORT`, nunca contra el MPD del usuario.
+ - Piezas compartidas de los reproductores: `CoverArt` (carátula redondeada con nota de respaldo, `source`), `ReflectedCover` (carátula + reflejo + título y subtítulo encima), `TimeBar` (`position`/`length`/`canSeek`, señal `seek(fraction)`) y `PlayerControls` (◇ ○ ◇, `playing`/`canPrev`/`canNext`).
+ 
+ ## Cápsulas inferiores
